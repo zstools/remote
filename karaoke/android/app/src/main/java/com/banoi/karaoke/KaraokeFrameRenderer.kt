@@ -439,30 +439,54 @@ class KaraokeFrameRenderer(
 
         if (topIdx >= 0) {
             val line = lyrics[topIdx]
-            val wipe = computeWipe(line, tMs)
-            drawKaraokeLine(canvas, line.text, topY, alignLeft = true, wipeProgress = wipe)
+            drawKaraokeLine(canvas, line, topY, alignLeft = true, tMs = tMs)
         }
 
         if (bottomIdx >= 0) {
             val line = lyrics[bottomIdx]
-            val wipe = computeWipe(line, tMs)
-            drawKaraokeLine(canvas, line.text, bottomY, alignLeft = false, wipeProgress = wipe)
+            drawKaraokeLine(canvas, line, bottomY, alignLeft = false, tMs = tMs)
         }
     }
 
-    private fun computeWipe(line: LyricLine, tMs: Long): Float {
+    private fun computeWipePixelWidth(line: LyricLine, tMs: Long, totalTextW: Float): Float {
         if (tMs <= line.startMs) return 0f
-        if (tMs >= line.endMs) return 1f
-        return ((tMs - line.startMs).toFloat() / (line.endMs - line.startMs).coerceAtLeast(1L)).coerceIn(0f, 1f)
+        if (tMs >= line.endMs) return totalTextW
+
+        val words = line.words
+        if (words.isEmpty()) {
+            val p = ((tMs - line.startMs).toFloat() / (line.endMs - line.startMs).coerceAtLeast(1L)).coerceIn(0f, 1f)
+            return totalTextW * p
+        }
+
+        val spaceW = unsungFill.measureText(" ")
+        var cursorX = 0f
+
+        for (i in words.indices) {
+            val w = words[i]
+            val wWidth = unsungFill.measureText(w.text)
+            val wordEndX = cursorX + wWidth
+
+            if (tMs < w.startMs) {
+                // In a breath pause before this syllable -> hold cleanly at previous word end
+                return cursorX
+            }
+            if (tMs <= w.endMs) {
+                val frac = ((tMs - w.startMs).toFloat() / (w.endMs - w.startMs).coerceAtLeast(1L)).coerceIn(0f, 1f)
+                return cursorX + wWidth * frac
+            }
+            cursorX = wordEndX + spaceW
+        }
+        return totalTextW
     }
 
     private fun drawKaraokeLine(
         canvas: Canvas,
-        text: String,
+        line: LyricLine,
         baselineY: Float,
         alignLeft: Boolean,
-        wipeProgress: Float
+        tMs: Long
     ) {
+        val text = line.text
         val marginX = width * 0.06f
         val maxTextW = width * 0.86f
 
@@ -488,13 +512,14 @@ class KaraokeFrameRenderer(
         canvas.drawText(text, x, baselineY, unsungOuterStroke)
         canvas.drawText(text, x, baselineY, unsungFill)
 
-        // 2. Smooth left-to-right karaoke sweep (vibrant fill + bright contrasting outline)
-        if (wipeProgress > 0f) {
+        // 2. Piecewise word-by-word karaoke sweep (fast on fast words, lingering on melisma/luyến dài)
+        val wipePx = computeWipePixelWidth(line, tMs, textW)
+        if (wipePx > 0.5f) {
             canvas.save()
             canvas.clipRect(
                 x - 10f * uiScale,
                 baselineY - fontSize * 1.25f,
-                x + textW * wipeProgress,
+                x + wipePx,
                 baselineY + fontSize * 0.45f
             )
             canvas.drawText(text, x, baselineY, sungOuterStroke)

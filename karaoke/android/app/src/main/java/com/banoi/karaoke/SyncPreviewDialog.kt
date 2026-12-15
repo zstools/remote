@@ -1,6 +1,7 @@
 // z:\ba-noi\karaoke\android\app\src\main\java\com\banoi\karaoke\SyncPreviewDialog.kt
 package com.banoi.karaoke
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -10,6 +11,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
@@ -28,17 +30,26 @@ class SyncPreviewDialog(
     initialOffsetMs: Long,
     private val onSaved: (syncedLyrics: List<LyricLine>, offsetMs: Long) -> Unit
 ) {
+    private enum class SyncMode { NONE, LINE_TAP, WORD_HOLD }
+
     private var lyrics: MutableList<LyricLine> = initialLyrics.toMutableList()
     private var offsetMs: Long = initialOffsetMs
     private var mediaPlayer: MediaPlayer? = null
     private val handler = Handler(Looper.getMainLooper())
     private var running = false
 
-    // Tap-to-sync state
-    private var tapSyncMode = false
+    private var syncMode = SyncMode.NONE
     private var tapLineIdx = 0
-    private val tappedStarts = mutableListOf<Long>()
+    private val tappedLineStarts = mutableListOf<Long>()
 
+    // Word-by-word press-and-hold state
+    private var wordLineIdx = 0
+    private var wordIdx = 0
+    private var currentWordDownMs = 0L
+    private val currentLineWords = mutableListOf<WordSpan>()
+    private val rebuiltLines = mutableListOf<LyricLine>()
+
+    @SuppressLint("ClickableViewAccessibility")
     fun show() {
         val density = ctx.resources.displayMetrics.density
         val pad = (14 * density).toInt()
@@ -85,15 +96,13 @@ class SyncPreviewDialog(
         }
         root.addView(tvTime)
 
-        val seekBar = SeekBar(ctx).apply {
-            max = 1000
-        }
+        val seekBar = SeekBar(ctx).apply { max = 1000 }
         root.addView(seekBar)
 
-        // Play / Pause + Quick Offset Row
+        // Quick offset nudge row
         val offsetRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, (8 * density).toInt(), 0, (6 * density).toInt())
+            setPadding(0, (6 * density).toInt(), 0, (4 * density).toInt())
         }
 
         fun makeNudgeBtn(label: String, deltaMs: Long): Button {
@@ -101,13 +110,12 @@ class SyncPreviewDialog(
                 text = label
                 textSize = 13f
                 setPadding(4, 4, 4, 4)
-                layoutParams = LinearLayout.LayoutParams(0, (48 * density).toInt(), 1f).apply {
+                layoutParams = LinearLayout.LayoutParams(0, (46 * density).toInt(), 1f).apply {
                     marginEnd = (4 * density).toInt()
                 }
                 setOnClickListener {
                     offsetMs += deltaMs
                     renderer = buildRenderer(slides)
-                    tvTime.text = "${formatTime(mediaPlayer?.currentPosition ?: 0)} / ${formatTime(mediaPlayer?.duration ?: 0)}  •  Lệch: ${formatOffset(offsetMs)}"
                     previewView.invalidate()
                 }
             }
@@ -119,79 +127,171 @@ class SyncPreviewDialog(
         offsetRow.addView(makeNudgeBtn("+2s", 2000L))
         root.addView(offsetRow)
 
-        val tvHint = TextView(ctx).apply {
-            text = "Nếu chữ chạy SỚM hơn nhạc -> bấm +0.5s / +2s. Nếu chữ TRỄ hơn -> bấm -0.5s / -2s."
-            textSize = 13f
-            setTextColor(Color.parseColor("#57534E"))
-            gravity = Gravity.CENTER
-        }
-        root.addView(tvHint)
-
-        // Tap-to-Sync panel for custom live-band beats
-        val tvTapPrompt = TextView(ctx).apply {
+        val tvSyncPrompt = TextView(ctx).apply {
             textSize = 16f
             setTextColor(Color.parseColor("#9A3412"))
             gravity = Gravity.CENTER
-            setPadding(0, (8 * density).toInt(), 0, (4 * density).toInt())
-            visibility = View.GONE
+            setPadding(0, (8 * density).toInt(), 0, (6 * density).toInt())
+            text = "Chỉnh nhanh bằng nút +/- ở trên, hoặc chọn 1 trong 2 chế độ căn nhịp bên dưới:"
         }
-        root.addView(tvTapPrompt)
+        root.addView(tvSyncPrompt)
 
-        val btnTapSync = Button(ctx).apply {
-            text = "🥁 Bấm tự căn từng câu theo beat nhạc sống"
-            textSize = 15f
+        // Mode buttons row: Line Tap vs Word Press-and-Hold
+        val modeRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        val btnLineSync = Button(ctx).apply {
+            text = "🥁 Căn theo CÂU"
+            textSize = 14f
             setBackgroundColor(Color.parseColor("#D97706"))
             setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, (52 * density).toInt(), 1f).apply {
+                marginEnd = (6 * density).toInt()
+            }
+        }
+
+        val btnWordSync = Button(ctx).apply {
+            text = "🎤 Căn TỪNG CHỮ\n(luyến dài / nhanh)"
+            textSize = 13f
+            setBackgroundColor(Color.parseColor("#7C3AED"))
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, (52 * density).toInt(), 1.2f)
+        }
+
+        modeRow.addView(btnLineSync)
+        modeRow.addView(btnWordSync)
+        root.addView(modeRow)
+
+        // Giant active tap/hold pad (hidden until user starts Line or Word sync)
+        val btnTapPad = Button(ctx).apply {
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#16A34A"))
+            visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                (56 * density).toInt()
+                (76 * density).toInt()
             ).apply {
                 topMargin = (8 * density).toInt()
             }
         }
-        root.addView(btnTapSync)
+        root.addView(btnTapPad)
 
-        btnTapSync.setOnClickListener {
+        fun getLineTokens(idx: Int): List<String> {
+            return lyrics[idx].text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        }
+
+        fun updateWordPrompt() {
+            if (wordLineIdx >= lyrics.size) {
+                lyrics = rebuiltLines.toMutableList()
+                syncMode = SyncMode.NONE
+                btnTapPad.visibility = View.GONE
+                renderer = buildRenderer(slides)
+                tvSyncPrompt.text = "✓ Đã căn khớp TỪNG CHỮ (cả luyến dài & hát nhanh) cho ${lyrics.size} câu!"
+                return
+            }
+            val tokens = getLineTokens(wordLineIdx)
+            val highlighted = tokens.mapIndexed { i, tok ->
+                if (i == wordIdx) "【${tok.uppercase()}】" else tok
+            }.joinToString(" ")
+            tvSyncPrompt.text = "Câu ${wordLineIdx + 1}/${lyrics.size}:\n$highlighted"
+            btnTapPad.text = "👆 NHẤN & GIỮ CHỮ: \"${tokens[wordIdx]}\""
+        }
+
+        btnLineSync.setOnClickListener {
             if (lyrics.isEmpty()) return@setOnClickListener
-            if (!tapSyncMode) {
-                tapSyncMode = true
-                tapLineIdx = 0
-                tappedStarts.clear()
-                offsetMs = 0L
-                mediaPlayer?.seekTo(0)
-                mediaPlayer?.start()
-                tvTapPrompt.visibility = View.VISIBLE
-                tvTapPrompt.text = "Câu 1/${lyrics.size}: \"${lyrics[0].text}\""
-                btnTapSync.text = "👆 BẤM ĐÚNG LÚC VÀO CÂU NÀY (1/${lyrics.size})"
-                btnTapSync.setBackgroundColor(Color.parseColor("#16A34A"))
-            } else {
-                val nowMs = mediaPlayer?.currentPosition?.toLong() ?: 0L
-                tappedStarts.add(nowMs)
-                tapLineIdx++
-                if (tapLineIdx < lyrics.size) {
-                    tvTapPrompt.text = "Câu ${tapLineIdx + 1}/${lyrics.size}: \"${lyrics[tapLineIdx].text}\""
-                    btnTapSync.text = "👆 BẤM ĐÚNG LÚC VÀO CÂU NÀY (${tapLineIdx + 1}/${lyrics.size})"
-                } else {
-                    // Apply all tapped timestamps cleanly
-                    val durMs = mediaPlayer?.duration?.toLong() ?: 240_000L
-                    val updated = mutableListOf<LyricLine>()
-                    for (i in lyrics.indices) {
-                        val s = tappedStarts[i]
-                        val nextS = if (i + 1 < tappedStarts.size) tappedStarts[i + 1] else durMs
-                        val e = (nextS - 100L).coerceAtLeast(s + 1200L).coerceAtMost(s + 8500L)
-                        updated.add(LyricLine(s, e, lyrics[i].text))
+            syncMode = SyncMode.LINE_TAP
+            tapLineIdx = 0
+            tappedLineStarts.clear()
+            offsetMs = 0L
+            mediaPlayer?.seekTo(0)
+            mediaPlayer?.start()
+            btnTapPad.visibility = View.VISIBLE
+            btnTapPad.setBackgroundColor(Color.parseColor("#16A34A"))
+            tvSyncPrompt.text = "Câu 1/${lyrics.size}: \"${lyrics[0].text}\""
+            btnTapPad.text = "👆 BẤM KHI VÀO CÂU 1/${lyrics.size}"
+        }
+
+        btnWordSync.setOnClickListener {
+            if (lyrics.isEmpty()) return@setOnClickListener
+            syncMode = SyncMode.WORD_HOLD
+            wordLineIdx = 0
+            wordIdx = 0
+            currentLineWords.clear()
+            rebuiltLines.clear()
+            offsetMs = 0L
+            mediaPlayer?.seekTo(0)
+            mediaPlayer?.start()
+            btnTapPad.visibility = View.VISIBLE
+            btnTapPad.setBackgroundColor(Color.parseColor("#7C3AED"))
+            updateWordPrompt()
+        }
+
+        btnTapPad.setOnTouchListener { _, event ->
+            val nowMs = mediaPlayer?.currentPosition?.toLong() ?: 0L
+            when (syncMode) {
+                SyncMode.LINE_TAP -> {
+                    if (event.action == MotionEvent.ACTION_DOWN) {
+                        tappedLineStarts.add(nowMs)
+                        tapLineIdx++
+                        if (tapLineIdx < lyrics.size) {
+                            tvSyncPrompt.text = "Câu ${tapLineIdx + 1}/${lyrics.size}: \"${lyrics[tapLineIdx].text}\""
+                            btnTapPad.text = "👆 BẤM KHI VÀO CÂU ${tapLineIdx + 1}/${lyrics.size}"
+                        } else {
+                            val durMs = mediaPlayer?.duration?.toLong() ?: 240_000L
+                            val updated = mutableListOf<LyricLine>()
+                            for (i in lyrics.indices) {
+                                val s = tappedLineStarts[i]
+                                val nextS = if (i + 1 < tappedLineStarts.size) tappedLineStarts[i + 1] else durMs
+                                val words = LrcParser.buildVietnameseProsodyWords(lyrics[i].text, s, (nextS - s).coerceAtLeast(1200L))
+                                val e = words.lastOrNull()?.endMs ?: (nextS - 100L).coerceAtLeast(s + 1200L)
+                                updated.add(LyricLine(s, e, lyrics[i].text, words))
+                            }
+                            lyrics = updated
+                            syncMode = SyncMode.NONE
+                            btnTapPad.visibility = View.GONE
+                            renderer = buildRenderer(slides)
+                            tvSyncPrompt.text = "✓ Đã căn khớp ${lyrics.size} câu với beat!"
+                        }
                     }
-                    lyrics = updated
-                    tapSyncMode = false
-                    renderer = buildRenderer(slides)
-                    tvTapPrompt.text = "✓ Đã căn khớp toàn bộ ${lyrics.size} câu với beat!"
-                    btnTapSync.text = "🥁 Căn lại từ đầu"
-                    btnTapSync.setBackgroundColor(Color.parseColor("#D97706"))
+                    true
                 }
+
+                SyncMode.WORD_HOLD -> {
+                    if (wordLineIdx >= lyrics.size) return@setOnTouchListener true
+                    val tokens = getLineTokens(wordLineIdx)
+                    if (event.action == MotionEvent.ACTION_DOWN) {
+                        currentWordDownMs = nowMs
+                        btnTapPad.setBackgroundColor(Color.parseColor("#16A34A"))
+                    } else if (event.action == MotionEvent.ACTION_UP || event.action == MotionEvent.ACTION_CANCEL) {
+                        btnTapPad.setBackgroundColor(Color.parseColor("#7C3AED"))
+                        val endMs = nowMs.coerceAtLeast(currentWordDownMs + 90L)
+                        currentLineWords.add(WordSpan(tokens[wordIdx], currentWordDownMs, endMs))
+                        wordIdx++
+                        if (wordIdx >= tokens.size) {
+                            val lineStart = currentLineWords.first().startMs
+                            val lineEnd = currentLineWords.last().endMs
+                            rebuiltLines.add(
+                                LyricLine(lineStart, lineEnd, lyrics[wordLineIdx].text, currentLineWords.toList())
+                            )
+                            currentLineWords.clear()
+                            wordLineIdx++
+                            wordIdx = 0
+                            // Live-update preview as each line completes
+                            val previewMerged = rebuiltLines + lyrics.drop(rebuiltLines.size)
+                            lyrics = previewMerged.toMutableList()
+                            renderer = buildRenderer(slides)
+                        }
+                        updateWordPrompt()
+                    }
+                    true
+                }
+
+                SyncMode.NONE -> false
             }
         }
 
-        // Start MediaPlayer
         try {
             mediaPlayer = MediaPlayer().apply {
                 setDataSource(ctx, audioUri)
@@ -205,8 +305,7 @@ class SyncPreviewDialog(
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser) {
                     val mp = mediaPlayer ?: return
-                    val target = (mp.duration * progress) / 1000
-                    mp.seekTo(target)
+                    mp.seekTo((mp.duration * progress) / 1000)
                 }
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -224,7 +323,7 @@ class SyncPreviewDialog(
                     tvTime.text = "${formatTime(pos)} / ${formatTime(dur)}  •  Lệch: ${formatOffset(offsetMs)}"
                 }
                 previewView.invalidate()
-                handler.postDelayed(this, 33L) // ~30fps live preview
+                handler.postDelayed(this, 33L)
             }
         }
 
@@ -232,13 +331,19 @@ class SyncPreviewDialog(
             .setTitle("Xem thử & Căn nhịp Karaoke")
             .setView(root)
             .setPositiveButton("✓ Lưu nhịp này") { _, _ ->
-                // Bake offset into lyrics so export is 100% synced
                 val finalLyrics = if (offsetMs != 0L) {
-                    lyrics.map {
+                    lyrics.map { line ->
                         LyricLine(
-                            (it.startMs + offsetMs).coerceAtLeast(0L),
-                            (it.endMs + offsetMs).coerceAtLeast(500L),
-                            it.text
+                            startMs = (line.startMs + offsetMs).coerceAtLeast(0L),
+                            endMs = (line.endMs + offsetMs).coerceAtLeast(500L),
+                            text = line.text,
+                            words = line.words.map { w ->
+                                WordSpan(
+                                    w.text,
+                                    (w.startMs + offsetMs).coerceAtLeast(0L),
+                                    (w.endMs + offsetMs).coerceAtLeast(100L)
+                                )
+                            }
                         )
                     }
                 } else {

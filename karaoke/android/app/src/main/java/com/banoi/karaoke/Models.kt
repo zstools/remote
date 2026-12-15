@@ -3,10 +3,17 @@ package com.banoi.karaoke
 
 import android.net.Uri
 
+data class WordSpan(
+    val text: String,
+    val startMs: Long,
+    val endMs: Long
+)
+
 data class LyricLine(
     val startMs: Long,
     val endMs: Long,
-    val text: String
+    val text: String,
+    val words: List<WordSpan> = emptyList()
 )
 
 enum class SlideEffect {
