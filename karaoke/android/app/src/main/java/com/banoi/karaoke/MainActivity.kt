@@ -181,28 +181,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun searchSongAndLyrics(query: String) {
-        // Direct audio URL pasted
+        // Direct YouTube URL or direct audio URL pasted
         if (query.startsWith("http://") || query.startsWith("https://")) {
-            val serverUrl = OnlineAudioClient.getMusicServerUrl(this)
-            val isYoutube = query.contains("youtube.com") || query.contains("youtu.be")
-            if (isYoutube && serverUrl.isEmpty()) {
-                Toast.makeText(this, "Cần cấu hình Server tìm nhạc YouTube để tải link YouTube!", Toast.LENGTH_LONG).show()
-                return
-            }
+            val ytId = YouTubeDirectClient.extractVideoId(query)
             updateSongStatus("Đang tải nhạc từ đường dẫn...")
             executor.execute {
                 try {
-                    val downloadUrl = if (isYoutube) {
-                        "$serverUrl/audio?url=${java.net.URLEncoder.encode(query, "UTF-8")}"
+                    val (title, file) = if (ytId != null) {
+                        YouTubeDirectClient.downloadYouTubeAudioToCache(this, ytId)
                     } else {
-                        query
+                        Pair("Bài hát của bà", OnlineAudioClient.downloadAudioToCache(this, query, "online_song.m4a"))
                     }
-                    val file = OnlineAudioClient.downloadAudioToCache(this, downloadUrl, "online_song.m4a")
                     val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
                     runOnUiThread {
                         selectedAudioUri = uri
-                        selectedSongTitle = "Bài hát của bà"
-                        updateSongStatus("✓ Đã tải xong nhạc! Bà bấm 'Xem / Sửa lời' nếu cần thêm lời.")
+                        selectedSongTitle = title
+                        updateSongStatus("✓ Đã tải nhạc: $title\nĐang tự tìm lời karaoke...")
+                        fetchLyricsOnly(title)
                     }
                 } catch (e: Exception) {
                     runOnUiThread { updateSongStatus("⚠ Lỗi tải nhạc: ${e.message}") }
@@ -212,7 +207,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val serverUrl = OnlineAudioClient.getMusicServerUrl(this)
-        updateSongStatus("Đang tìm lời karaoke & nhạc cho \"$query\"...")
+        updateSongStatus("Đang tìm nhạc YouTube & lời Karaoke cho \"$query\"...")
 
         executor.execute {
             val lrcList = try {
@@ -221,18 +216,22 @@ class MainActivity : AppCompatActivity() {
                 emptyList()
             }
 
-            val onlineSongs = if (serverUrl.isNotEmpty()) {
-                try {
-                    OnlineAudioClient.searchOnlineSongs(serverUrl, "$query karaoke")
+            // Direct YouTube search built into the app (no server required), fallback to custom music-server if set
+            val ytQuery = if (query.contains("karaoke", ignoreCase = true)) query else "$query karaoke"
+            var onlineSongs = try {
+                YouTubeDirectClient.search(ytQuery, limit = 10)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (onlineSongs.isEmpty() && serverUrl.isNotEmpty()) {
+                onlineSongs = try {
+                    OnlineAudioClient.searchOnlineSongs(serverUrl, ytQuery)
                 } catch (_: Exception) {
                     emptyList()
                 }
-            } else {
-                emptyList()
             }
 
             runOnUiThread {
-                // Apply best lyrics automatically if found
                 if (lrcList.isNotEmpty()) {
                     val best = lrcList.first()
                     selectedSongTitle = best.trackName
@@ -245,7 +244,7 @@ class MainActivity : AppCompatActivity() {
                 if (onlineSongs.isNotEmpty()) {
                     showOnlineSongPickerDialog(onlineSongs, lrcList.isNotEmpty())
                 } else {
-                    val audioState = if (selectedAudioUri != null) "✓ Đã có file nhạc" else "⚠ Chưa có file nhạc (bấm 'Nhạc trong máy')"
+                    val audioState = if (selectedAudioUri != null) "✓ Đã có file nhạc" else "⚠ Chưa tìm thấy nhạc YouTube (thử từ khóa khác hoặc chọn 'Nhạc trong máy')"
                     val lyricState = if (parsedLyrics.isNotEmpty()) {
                         "✓ Đã tìm thấy ${parsedLyrics.size} câu lời Karaoke!"
                     } else {
@@ -282,13 +281,17 @@ class MainActivity : AppCompatActivity() {
     private fun showOnlineSongPickerDialog(songs: List<OnlineSongItem>, hasLyrics: Boolean) {
         val labels = songs.map { "${it.title} (${it.durationSec / 60}:${(it.durationSec % 60).toString().padStart(2, '0')})" }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("Chọn bản nhạc Karaoke")
+            .setTitle("Chọn bản nhạc Karaoke trên YouTube")
             .setItems(labels) { _, which ->
                 val chosen = songs[which]
-                updateSongStatus("Đang tải nhạc \"${chosen.title}\"...")
+                updateSongStatus("Đang tải nhạc YouTube \"${chosen.title}\"...")
                 executor.execute {
                     try {
-                        val file = OnlineAudioClient.downloadAudioToCache(this, chosen.streamUrl, "yt_${chosen.id}.m4a")
+                        val file = if (chosen.streamUrl.startsWith("yt:")) {
+                            YouTubeDirectClient.downloadYouTubeAudioToCache(this, chosen.id).second
+                        } else {
+                            OnlineAudioClient.downloadAudioToCache(this, chosen.streamUrl, "yt_${chosen.id}.m4a")
+                        }
                         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
                         val durMs = VideoExportEngine.getAudioDurationMs(this, uri)
                         if (rawLyricsText.isNotEmpty()) {
