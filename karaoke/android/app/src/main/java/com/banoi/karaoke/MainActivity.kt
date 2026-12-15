@@ -35,6 +35,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvSongStatus: TextView
     private lateinit var btnEditLyrics: Button
     private lateinit var btnSyncPreview: Button
+    private lateinit var btnAiWordSync: Button
     private lateinit var rgColorStyle: RadioGroup
     private lateinit var btnPickPhotos: Button
     private lateinit var tvPhotoCount: TextView
@@ -46,6 +47,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var llResultActions: LinearLayout
     private lateinit var btnPlayVideo: Button
     private lateinit var btnShareVideo: Button
+    private lateinit var btnGroqKeyConfig: Button
     private lateinit var btnMusicServerConfig: Button
 
     private val executor = Executors.newSingleThreadExecutor()
@@ -122,6 +124,7 @@ class MainActivity : AppCompatActivity() {
         tvSongStatus = findViewById(R.id.tvSongStatus)
         btnEditLyrics = findViewById(R.id.btnEditLyrics)
         btnSyncPreview = findViewById(R.id.btnSyncPreview)
+        btnAiWordSync = findViewById(R.id.btnAiWordSync)
         rgColorStyle = findViewById(R.id.rgColorStyle)
         btnPickPhotos = findViewById(R.id.btnPickPhotos)
         tvPhotoCount = findViewById(R.id.tvPhotoCount)
@@ -133,6 +136,7 @@ class MainActivity : AppCompatActivity() {
         llResultActions = findViewById(R.id.llResultActions)
         btnPlayVideo = findViewById(R.id.btnPlayVideo)
         btnShareVideo = findViewById(R.id.btnShareVideo)
+        btnGroqKeyConfig = findViewById(R.id.btnGroqKeyConfig)
         btnMusicServerConfig = findViewById(R.id.btnMusicServerConfig)
 
         btnVoiceSearch.setOnClickListener { startVoiceInput() }
@@ -149,6 +153,7 @@ class MainActivity : AppCompatActivity() {
 
         btnEditLyrics.setOnClickListener { showLyricsEditorDialog() }
         btnSyncPreview.setOnClickListener { openSyncPreview() }
+        btnAiWordSync.setOnClickListener { runGroqAiWordSync() }
         btnPickPhotos.setOnClickListener { mediaPicker.launch(arrayOf("image/*", "video/*")) }
         btnCreateVideo.setOnClickListener { startVideoExport() }
 
@@ -171,6 +176,7 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent.createChooser(intent, "Gửi video qua Zalo / Facebook"))
         }
 
+        btnGroqKeyConfig.setOnClickListener { showGroqKeyDialog(runSyncAfterSave = false) }
         btnMusicServerConfig.setOnClickListener { showMusicServerDialog() }
     }
 
@@ -223,16 +229,15 @@ class MainActivity : AppCompatActivity() {
                 emptyList()
             }
 
-            // Direct YouTube search built into the app (no server required), fallback to custom music-server if set
-            val ytQuery = if (query.contains("karaoke", ignoreCase = true)) query else "$query karaoke"
+            // Search YouTube with exact user query (supports both vocal tracks for AI sync & karaoke beats)
             var onlineSongs = try {
-                YouTubeDirectClient.search(ytQuery, limit = 10)
+                YouTubeDirectClient.search(query, limit = 10)
             } catch (_: Exception) {
                 emptyList()
             }
             if (onlineSongs.isEmpty() && serverUrl.isNotEmpty()) {
                 onlineSongs = try {
-                    OnlineAudioClient.searchOnlineSongs(serverUrl, ytQuery)
+                    OnlineAudioClient.searchOnlineSongs(serverUrl, query)
                 } catch (_: Exception) {
                     emptyList()
                 }
@@ -543,6 +548,71 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun runGroqAiWordSync() {
+        val audioUri = selectedAudioUri
+        if (audioUri == null) {
+            Toast.makeText(this, "Hãy chọn hoặc tải 1 bài nhạc (có giọng hát) ở Bước 1 trước!", Toast.LENGTH_LONG).show()
+            return
+        }
+        val key = GroqWhisperClient.getApiKey(this)
+        if (key.isBlank()) {
+            showGroqKeyDialog(runSyncAfterSave = true)
+            return
+        }
+
+        btnAiWordSync.isEnabled = false
+        updateSongStatus("🤖 AI Groq đang nghe và căn chính xác từng chữ (~3 giây)...")
+        val hint = rawLyricsText
+
+        executor.execute {
+            try {
+                val aiLines = GroqWhisperClient.transcribeWordLevel(this, audioUri, key, hint)
+                val totalWords = aiLines.sumOf { it.words.size }
+                runOnUiThread {
+                    btnAiWordSync.isEnabled = true
+                    if (aiLines.isEmpty()) {
+                        updateSongStatus("⚠ AI không nghe thấy giọng hát (lưu ý: AI cần bài CÓ GIỌNG CA SĨ để căn chữ!).")
+                    } else {
+                        parsedLyrics = aiLines
+                        hasCustomSyncedLyrics = true
+                        rawLyricsText = aiLines.joinToString("\n") { it.text }
+                        updateSongStatus("✓ AI Groq đã căn xong ${aiLines.size} câu ($totalWords chữ khớp từng mili-giây)!\nBấm 'Xem thử & Căn nhịp' để kiểm tra ngay.")
+                        Toast.makeText(this, "AI đã căn xong $totalWords chữ!", Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    btnAiWordSync.isEnabled = true
+                    updateSongStatus("⚠ ${e.message}")
+                }
+            }
+        }
+    }
+
+    private fun showGroqKeyDialog(runSyncAfterSave: Boolean) {
+        val input = EditText(this).apply {
+            hint = "gsk_..."
+            setText(GroqWhisperClient.getApiKey(this@MainActivity))
+            singleLine = true
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Nhập Groq API Key (Miễn phí)")
+            .setMessage("Lấy key miễn phí tại console.groq.com/keys rồi dán vào đây (chỉ cần nhập 1 lần):")
+            .setView(input)
+            .setPositiveButton("Lưu") { _, _ ->
+                val k = input.text.toString().trim()
+                if (k.startsWith("gsk_")) {
+                    GroqWhisperClient.setApiKey(this, k)
+                    Toast.makeText(this, "Đã lưu Groq AI Key!", Toast.LENGTH_SHORT).show()
+                    if (runSyncAfterSave) runGroqAiWordSync()
+                } else {
+                    Toast.makeText(this, "Key Groq thường bắt đầu bằng gsk_...", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
     }
 
     private fun showMusicServerDialog() {

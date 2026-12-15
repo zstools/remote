@@ -144,6 +144,17 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
+            <Button
+                android:id="@+id/btnAiWordSync"
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:layout_marginTop="8dp"
+                android:backgroundTint="#0F766E"
+                android:text="🤖 AI Căn Lời Từng Chữ (Groq — 2 giây)"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -368,14 +379,23 @@
         </LinearLayout>
 
         <Button
-            android:id="@+id/btnMusicServerConfig"
+            android:id="@+id/btnGroqKeyConfig"
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:text="Cài đặt Server tìm nhạc YouTube (Dành cho cháu)"
-            android:textColor="#78716C"
+            android:text="Cài đặt Groq AI Key (Cháu nhập 1 lần — miễn phí)"
+            android:textColor="#0F766E"
             android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btnMusicServerConfig"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Cài đặt Server tìm nhạc dự phòng (Tùy chọn)"
+            android:textColor="#78716C"
+            android:textSize="12sp" />
 
     </LinearLayout>
 </ScrollView>
