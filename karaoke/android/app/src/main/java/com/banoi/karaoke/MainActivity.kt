@@ -3,13 +3,17 @@ package com.banoi.karaoke
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Color
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -48,7 +52,7 @@ class MainActivity : AppCompatActivity() {
     private var selectedSongTitle: String = ""
     private var rawLyricsText: String = ""
     private var parsedLyrics: List<LyricLine> = emptyList()
-    private val selectedPhotos = mutableListOf<Uri>()
+    private val selectedMedia = mutableListOf<MediaItem>()
     private var lastExportedVideoUri: Uri? = null
     private var isExporting = false
 
@@ -84,13 +88,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val photoPicker = registerForActivityResult(
-        ActivityResultContracts.GetMultipleContents()
+    private val mediaPicker = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         if (uris.isNotEmpty()) {
-            selectedPhotos.clear()
-            selectedPhotos.addAll(uris)
-            renderPhotoStrip()
+            selectedMedia.clear()
+            for (uri in uris) {
+                try {
+                    contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (_: Exception) {
+                }
+                val mime = contentResolver.getType(uri) ?: ""
+                val isVideo = mime.startsWith("video/")
+                val dur = if (isVideo) VideoExportEngine.getMediaDurationMs(this, uri) else 0L
+                selectedMedia.add(MediaItem(uri, isVideo, dur))
+            }
+            renderMediaStrip()
         }
     }
 
@@ -129,7 +142,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnEditLyrics.setOnClickListener { showLyricsEditorDialog() }
-        btnPickPhotos.setOnClickListener { photoPicker.launch("image/*") }
+        btnPickPhotos.setOnClickListener { mediaPicker.launch(arrayOf("image/*", "video/*")) }
         btnCreateVideo.setOnClickListener { startVideoExport() }
 
         btnPlayVideo.setOnClickListener {
@@ -318,21 +331,59 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun renderPhotoStrip() {
-        tvPhotoCount.text = "✓ Đã chọn ${selectedPhotos.size} ảnh kỷ niệm"
+    private fun renderMediaStrip() {
+        val photoCnt = selectedMedia.count { !it.isVideo }
+        val videoCnt = selectedMedia.count { it.isVideo }
+        val parts = mutableListOf<String>()
+        if (photoCnt > 0) parts.add("$photoCnt ảnh")
+        if (videoCnt > 0) parts.add("$videoCnt video")
+        tvPhotoCount.text = "✓ Đã chọn ${parts.joinToString(" + ")} kỷ niệm"
+
         llPhotoStrip.removeAllViews()
         val sizePx = (78 * resources.displayMetrics.density).toInt()
         val marginPx = (6 * resources.displayMetrics.density).toInt()
 
-        for (uri in selectedPhotos.take(20)) {
-            val iv = ImageView(this).apply {
+        for (item in selectedMedia.take(20)) {
+            val container = FrameLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(sizePx, sizePx).apply {
                     marginEnd = marginPx
                 }
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                setImageURI(uri)
             }
-            llPhotoStrip.addView(iv)
+            val iv = ImageView(this).apply {
+                layoutParams = FrameLayout.LayoutParams(sizePx, sizePx)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+            }
+            if (item.isVideo) {
+                val thumb = try {
+                    val mmr = MediaMetadataRetriever()
+                    mmr.setDataSource(this, item.uri)
+                    val bmp = mmr.getFrameAtTime(0L)
+                    mmr.release()
+                    bmp
+                } catch (_: Exception) {
+                    null
+                }
+                if (thumb != null) iv.setImageBitmap(thumb) else iv.setBackgroundColor(Color.DKGRAY)
+                container.addView(iv)
+
+                val badge = TextView(this).apply {
+                    text = "▶"
+                    setTextColor(Color.WHITE)
+                    setBackgroundColor(Color.argb(160, 0, 0, 0))
+                    textSize = 14f
+                    gravity = Gravity.CENTER
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.WRAP_CONTENT,
+                        FrameLayout.LayoutParams.WRAP_CONTENT,
+                        Gravity.BOTTOM or Gravity.END
+                    ).apply { setPadding(6, 2, 6, 2) }
+                }
+                container.addView(badge)
+            } else {
+                iv.setImageURI(item.uri)
+                container.addView(iv)
+            }
+            llPhotoStrip.addView(container)
         }
     }
 
@@ -352,8 +403,8 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Bà hãy chọn 1 bài nhạc ở Bước 1 trước nhé!", Toast.LENGTH_LONG).show()
             return
         }
-        if (selectedPhotos.isEmpty()) {
-            Toast.makeText(this, "Bà hãy chọn ít nhất 1 tấm ảnh ở Bước 2 nhé!", Toast.LENGTH_LONG).show()
+        if (selectedMedia.isEmpty()) {
+            Toast.makeText(this, "Bà hãy chọn ít nhất 1 ảnh hoặc video ở Bước 2 nhé!", Toast.LENGTH_LONG).show()
             return
         }
 
@@ -362,11 +413,11 @@ class MainActivity : AppCompatActivity() {
         llResultActions.visibility = View.GONE
         progressExport.visibility = View.VISIBLE
         progressExport.progress = 0
-        tvExportStatus.text = "Đang bắt đầu làm video cho bà..."
+        tvExportStatus.text = "Đang bắt đầu làm video Full HD 1080p cho bà..."
 
-        val photosCopy = selectedPhotos.toList()
+        val mediaCopy = selectedMedia.toList()
         val effect = selectedEffect()
-        val title = selectedSongTitle.ifBlank { etSongQuery.text.toString().trim().ifEmpty { "Karaoke Của Bà" } }
+        val title = selectedSongTitle.ifBlank { etSongQuery.text.toString().trim().ifEmpty { "Karaoke Cua Ba" } }
         val durMs = VideoExportEngine.getAudioDurationMs(this, audioUri)
         val finalLyrics = if (rawLyricsText.isNotBlank()) LrcParser.parseLrc(rawLyricsText, durMs) else parsedLyrics
 
@@ -375,7 +426,7 @@ class MainActivity : AppCompatActivity() {
                 val savedUri = VideoExportEngine.exportKaraokeMp4(
                     ctx = this,
                     audioUri = audioUri,
-                    photoUris = photosCopy,
+                    mediaItems = mediaCopy,
                     lyrics = finalLyrics,
                     songTitle = title,
                     effect = effect

@@ -1,6 +1,8 @@
 // z:\ba-noi\karaoke\android\app\src\main\java\com\banoi\karaoke\Models.kt
 package com.banoi.karaoke
 
+import android.net.Uri
+
 data class LyricLine(
     val startMs: Long,
     val endMs: Long,
@@ -13,6 +15,12 @@ enum class SlideEffect {
     ROMANTIC,
     SLIDE
 }
+
+data class MediaItem(
+    val uri: Uri,
+    val isVideo: Boolean,
+    val durationMs: Long = 0L
+)
 
 data class LrcCandidate(
     val id: Int,

@@ -139,7 +139,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="BƯỚC 2: CHỌN ẢNH ÔNG &amp; BÀ"
+                android:text="BƯỚC 2: CHỌN ẢNH &amp; VIDEO ÔNG BÀ"
                 android:textColor="#15803D"
                 android:textSize="18sp"
                 android:textStyle="bold" />
@@ -150,9 +150,9 @@
                 android:layout_height="64dp"
                 android:layout_marginTop="10dp"
                 android:backgroundTint="#16A34A"
-                android:text="🖼️ CHỌN ẢNH KỶ NIỆM"
+                android:text="🖼️🎬 CHỌN ẢNH &amp; VIDEO KỶ NIỆM"
                 android:textColor="#FFFFFF"
-                android:textSize="19sp"
+                android:textSize="18sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -160,7 +160,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Chưa chọn ảnh nào (nên chọn từ 5 đến 25 ảnh)"
+                android:text="Chưa chọn ảnh/video nào (có thể chọn kết hợp cả ảnh lẫn video)"
                 android:textColor="#44403C"
                 android:textSize="15sp" />
 

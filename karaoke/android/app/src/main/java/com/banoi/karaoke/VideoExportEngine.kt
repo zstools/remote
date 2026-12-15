@@ -22,40 +22,65 @@ import java.nio.ByteBuffer
 
 object VideoExportEngine {
 
-    private const val WIDTH = 1280
-    private const val HEIGHT = 720
+    private const val WIDTH = 1920
+    private const val HEIGHT = 1080
     private const val FPS = 30
-    private const val VIDEO_BITRATE = 4_500_000
+    private const val VIDEO_BITRATE = 8_000_000
     private const val TIMEOUT_US = 10_000L
 
-    fun getAudioDurationMs(ctx: Context, audioUri: Uri): Long {
+    fun getMediaDurationMs(ctx: Context, uri: Uri): Long {
         val mmr = MediaMetadataRetriever()
         return try {
-            mmr.setDataSource(ctx, audioUri)
-            mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 180_000L
+            mmr.setDataSource(ctx, uri)
+            mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
         } catch (_: Exception) {
-            180_000L
+            0L
         } finally {
             mmr.release()
         }
     }
 
+    fun getAudioDurationMs(ctx: Context, audioUri: Uri): Long {
+        val d = getMediaDurationMs(ctx, audioUri)
+        return if (d > 0L) d else 180_000L
+    }
+
     fun exportKaraokeMp4(
         ctx: Context,
         audioUri: Uri,
-        photoUris: List<Uri>,
+        mediaItems: List<MediaItem>,
         lyrics: List<LyricLine>,
         songTitle: String,
         effect: SlideEffect,
         onProgress: (percent: Int, statusText: String) -> Unit
     ): Uri {
-        onProgress(2, "Đang chuẩn bị ảnh kỷ niệm...")
-        val bitmaps = photoUris.mapNotNull { loadScaledBitmap(ctx, it, WIDTH, HEIGHT) }
-        if (bitmaps.isEmpty()) {
-            throw IllegalStateException("Không đọc được ảnh nào để tạo video")
+        onProgress(2, "Đang chuẩn bị ảnh & video 1080p...")
+        val durationMs = getAudioDurationMs(ctx, audioUri).coerceIn(5_000L, 900_000L)
+
+        val photoCount = mediaItems.count { !it.isVideo }.coerceAtLeast(1)
+        val defaultPhotoMs = (durationMs / mediaItems.size.coerceAtLeast(1)).coerceIn(5000L, 8000L)
+
+        val slides = mutableListOf<SlideSource>()
+        for (item in mediaItems) {
+            if (item.isVideo) {
+                val clipDur = (if (item.durationMs > 0L) item.durationMs else getMediaDurationMs(ctx, item.uri))
+                    .coerceIn(2500L, 15_000L)
+                try {
+                    slides.add(SlideSource.VideoSource(ctx, item.uri, WIDTH, HEIGHT, clipDur))
+                } catch (_: Exception) {
+                }
+            } else {
+                val bmp = loadScaledBitmap(ctx, item.uri, WIDTH, HEIGHT)
+                if (bmp != null) {
+                    val photoDur = if (photoCount == mediaItems.size) defaultPhotoMs else 6000L
+                    slides.add(SlideSource.PhotoSource(bmp, photoDur))
+                }
+            }
+        }
+        if (slides.isEmpty()) {
+            throw IllegalStateException("Không đọc được ảnh hoặc video nào để tạo Karaoke")
         }
 
-        val durationMs = getAudioDurationMs(ctx, audioUri).coerceIn(5_000L, 900_000L)
         val tempVideoOnly = File(ctx.cacheDir, "karaoke_video_${System.currentTimeMillis()}.mp4")
         val tempAacAudio = File(ctx.cacheDir, "karaoke_audio_${System.currentTimeMillis()}.m4a")
         val tempFinalMp4 = File(ctx.cacheDir, "karaoke_final_${System.currentTimeMillis()}.mp4")
@@ -65,20 +90,19 @@ object VideoExportEngine {
             onProgress(8, "Đang xử lý âm thanh bài hát...")
             val readyAudioFile = ensureAacAudioFile(ctx, audioUri, tempAacAudio)
 
-            // Step 2: Render frames on Hardware Canvas -> Hardware H.264 MediaCodec
+            // Step 2: Render 1080p frames on Hardware Canvas -> Hardware H.264 MediaCodec
             val renderer = KaraokeFrameRenderer(
                 width = WIDTH,
                 height = HEIGHT,
-                photos = bitmaps,
+                slides = slides,
                 lyrics = lyrics,
                 songTitle = songTitle,
-                effect = effect,
-                totalDurationMs = durationMs
+                effect = effect
             )
 
             encodeVideoTrack(renderer, durationMs, tempVideoOnly) { vidPct ->
                 val overall = 15 + (vidPct * 0.75f).toInt()
-                onProgress(overall.coerceIn(15, 90), "Đang tạo video karaoke... $overall%")
+                onProgress(overall.coerceIn(15, 90), "Đang tạo video Full HD 1080p... $overall%")
             }
 
             // Step 3: Mux H.264 video + AAC audio into final MP4
@@ -88,10 +112,10 @@ object VideoExportEngine {
             // Step 4: Save to Movies/KaraokeCuaBa in Gallery
             onProgress(97, "Đang lưu vào Thư viện ảnh...")
             val savedUri = saveMp4ToGallery(ctx, tempFinalMp4, songTitle)
-            onProgress(100, "Hoàn thành! Video đã lưu vào Thư viện.")
+            onProgress(100, "Hoàn thành! Video Full HD 1080p đã lưu vào Thư viện.")
             return savedUri
         } finally {
-            bitmaps.forEach { it.recycle() }
+            slides.forEach { it.release() }
             tempVideoOnly.delete()
             tempAacAudio.delete()
             tempFinalMp4.delete()
