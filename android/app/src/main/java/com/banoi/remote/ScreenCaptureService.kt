@@ -418,6 +418,7 @@ class ScreenCaptureService : Service(), SignalingClient.Listener {
             override fun onRemoveStream(s: MediaStream) {}
             override fun onDataChannel(dc: DataChannel) {}
             override fun onRenegotiationNeeded() {}
+            override fun onAddTrack(receiver: org.webrtc.RtpReceiver?, streams: Array<out MediaStream>?) {}
         })
 
         val pc = peerConnection ?: return

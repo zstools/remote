@@ -174,7 +174,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val urlInput = EditText(this).apply {
-            hint = "wss://banoi-signaling.onrender.com"
+            hint = "wss://remote-ydfr.onrender.com"
             setText(Config.getServerUrl(this@MainActivity))
         }
         val tokenInput = EditText(this).apply {

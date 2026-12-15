@@ -10,8 +10,8 @@ object Config {
     private const val KEY_PIN = "device_pin"
     private const val KEY_TOKEN = "room_token"
 
-    // Default placeholder — change in "Cài đặt Server" on first setup
-    const val DEFAULT_SERVER_URL = "wss://banoi-signaling.onrender.com"
+    // Pre-configured Render signaling server
+    const val DEFAULT_SERVER_URL = "wss://remote-ydfr.onrender.com"
 
     fun getServerUrl(ctx: Context): String {
         val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

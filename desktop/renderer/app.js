@@ -70,16 +70,16 @@ function loadSavedSettings() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      el.serverUrl.value = 'ws://localhost:8787';
+      el.serverUrl.value = 'wss://remote-ydfr.onrender.com';
       return;
     }
     const s = JSON.parse(raw);
-    el.serverUrl.value = s.serverUrl || 'ws://localhost:8787';
+    el.serverUrl.value = s.serverUrl || 'wss://remote-ydfr.onrender.com';
     el.pinInput.value = s.pin || '';
     el.tokenInput.value = s.token || '';
     if (s.quality) el.qualitySelect.value = s.quality;
   } catch {
-    el.serverUrl.value = 'ws://localhost:8787';
+    el.serverUrl.value = 'wss://remote-ydfr.onrender.com';
   }
 }
 
