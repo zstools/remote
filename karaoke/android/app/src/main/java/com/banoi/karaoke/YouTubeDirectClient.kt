@@ -64,13 +64,16 @@ object YouTubeDirectClient {
         return results
     }
 
-    fun downloadYouTubeAudioToCache(ctx: Context, videoId: String): Pair<String, File> {
+    fun downloadYouTubeAudioToCache(
+        ctx: Context,
+        videoId: String,
+        onProgress: ((Int) -> Unit)? = null
+    ): Pair<String, File> {
         ensureInit()
         val watchUrl = "https://www.youtube.com/watch?v=$videoId"
         val info = StreamInfo.getInfo(ServiceList.YouTube, watchUrl)
         val title = info.name ?: "Bài hát YouTube"
 
-        // Prefer M4A (AAC) audio stream, fallback to any audio stream, then progressive MP4
         val audioStreams = info.audioStreams.orEmpty().filter { !it.content.isNullOrBlank() }
         val chosenStream = audioStreams
             .filter { it.format == MediaFormat.M4A }
@@ -86,13 +89,46 @@ object YouTubeDirectClient {
             else -> "m4a"
         }
         val outFile = File(ctx.cacheDir, "yt_${videoId}.$ext")
+        val ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
 
+        // Extract total length from query param 'clen' if present to enable fast 1MB ranged chunks
+        val clen = Regex("[?&]clen=(\\d+)").find(downloadUrl)?.groupValues?.get(1)?.toLongOrNull() ?: -1L
+        val chunkSize = 1024L * 1024L // 1 MB chunks avoid YouTube single-stream bandwidth throttling
+
+        if (clen > chunkSize) {
+            outFile.outputStream().use { out ->
+                var pos = 0L
+                val buf = ByteArray(32 * 1024)
+                while (pos < clen) {
+                    val end = (pos + chunkSize - 1L).coerceAtMost(clen - 1L)
+                    val req = Request.Builder()
+                        .url(downloadUrl)
+                        .header("User-Agent", ua)
+                        .header("Range", "bytes=$pos-$end")
+                        .build()
+
+                    NewPipeDownloader.httpClient.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) {
+                            throw IllegalStateException("Lỗi tải âm thanh YouTube (HTTP ${resp.code})")
+                        }
+                        val stream = resp.body?.byteStream() ?: throw IllegalStateException("Luồng âm thanh rỗng")
+                        while (true) {
+                            val read = stream.read(buf)
+                            if (read <= 0) break
+                            out.write(buf, 0, read)
+                            pos += read
+                            onProgress?.invoke(((pos * 100L) / clen).toInt().coerceIn(1, 100))
+                        }
+                    }
+                }
+            }
+            return Pair(title, outFile)
+        }
+
+        // Fallback single-stream download with progress
         val req = Request.Builder()
             .url(downloadUrl)
-            .header(
-                "User-Agent",
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
-            )
+            .header("User-Agent", ua)
             .build()
 
         NewPipeDownloader.httpClient.newCall(req).execute().use { resp ->
@@ -100,8 +136,20 @@ object YouTubeDirectClient {
                 throw IllegalStateException("Lỗi tải âm thanh YouTube (HTTP ${resp.code})")
             }
             val body = resp.body ?: throw IllegalStateException("Luồng âm thanh rỗng")
+            val total = body.contentLength()
             outFile.outputStream().use { out ->
-                body.byteStream().copyTo(out)
+                val buf = ByteArray(32 * 1024)
+                var copied = 0L
+                val stream = body.byteStream()
+                while (true) {
+                    val read = stream.read(buf)
+                    if (read <= 0) break
+                    out.write(buf, 0, read)
+                    copied += read
+                    if (total > 0L) {
+                        onProgress?.invoke(((copied * 100L) / total).toInt().coerceIn(1, 100))
+                    }
+                }
             }
         }
         return Pair(title, outFile)

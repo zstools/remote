@@ -288,7 +288,15 @@ class MainActivity : AppCompatActivity() {
                 executor.execute {
                     try {
                         val file = if (chosen.streamUrl.startsWith("yt:")) {
-                            YouTubeDirectClient.downloadYouTubeAudioToCache(this, chosen.id).second
+                            var lastPct = -1
+                            YouTubeDirectClient.downloadYouTubeAudioToCache(this, chosen.id) { pct ->
+                                if (pct != lastPct && pct % 5 == 0) {
+                                    lastPct = pct
+                                    runOnUiThread {
+                                        updateSongStatus("Đang tải nhạc YouTube \"${chosen.title}\"... $pct%")
+                                    }
+                                }
+                            }.second
                         } else {
                             OnlineAudioClient.downloadAudioToCache(this, chosen.streamUrl, "yt_${chosen.id}.m4a")
                         }
