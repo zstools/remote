@@ -116,14 +116,74 @@
                 android:textColor="#78350F"
                 android:textSize="15sp" />
 
-            <Button
-                android:id="@+id/btnEditLyrics"
-                style="@style/Widget.Material3.Button.OutlinedButton"
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="48dp"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="📝 Xem / Sửa lời Karaoke"
-                android:textSize="15sp" />
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnEditLyrics"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="52dp"
+                    android:layout_weight="1"
+                    android:text="📝 Sửa lời"
+                    android:textSize="15sp" />
+
+                <Button
+                    android:id="@+id/btnSyncPreview"
+                    android:layout_width="0dp"
+                    android:layout_height="52dp"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1.3"
+                    android:backgroundTint="#7C3AED"
+                    android:text="🎧 Xem thử &amp; Căn nhịp"
+                    android:textColor="#FFFFFF"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Màu chữ Karaoke:"
+                android:textColor="#44403C"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <RadioGroup
+                android:id="@+id/rgColorStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <RadioButton
+                    android:id="@+id/rbColorBlue"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:checked="true"
+                    android:text="🔵 Xanh chuẩn"
+                    android:textSize="14sp" />
+
+                <RadioButton
+                    android:id="@+id/rbColorGold"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="🟡 Vàng đỏ"
+                    android:textSize="14sp" />
+
+                <RadioButton
+                    android:id="@+id/rbColorPink"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="🩷 Hồng sen"
+                    android:textSize="14sp" />
+            </RadioGroup>
         </LinearLayout>
 
         <!-- BƯỚC 2: CHỌN ẢNH ÔNG & BÀ -->

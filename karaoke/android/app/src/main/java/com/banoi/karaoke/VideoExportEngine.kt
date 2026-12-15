@@ -52,6 +52,7 @@ object VideoExportEngine {
         lyrics: List<LyricLine>,
         songTitle: String,
         effect: SlideEffect,
+        colorStyle: KaraokeColorStyle = KaraokeColorStyle.BLUE_WHITE,
         onProgress: (percent: Int, statusText: String) -> Unit
     ): Uri {
         onProgress(2, "Đang chuẩn bị ảnh & video 1080p...")
@@ -97,7 +98,8 @@ object VideoExportEngine {
                 slides = slides,
                 lyrics = lyrics,
                 songTitle = songTitle,
-                effect = effect
+                effect = effect,
+                colorStyle = colorStyle
             )
 
             encodeVideoTrack(renderer, durationMs, tempVideoOnly) { vidPct ->

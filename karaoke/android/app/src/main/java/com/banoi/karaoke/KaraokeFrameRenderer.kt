@@ -41,7 +41,6 @@ sealed class SlideSource(val durationMs: Long) {
         private var cachedBitmap: Bitmap? = null
 
         override fun getFrameBitmap(localTimeMs: Long): Bitmap? {
-            // Quantize to 50ms (20fps motion) to keep hardware decode fast and smooth
             val clampedMs = localTimeMs.coerceIn(0L, (durationMs - 50L).coerceAtLeast(0L))
             val step = clampedMs / 50L
             if (step == cachedStep && cachedBitmap != null && !cachedBitmap!!.isRecycled) {
@@ -87,7 +86,9 @@ class KaraokeFrameRenderer(
     private val slides: List<SlideSource>,
     private val lyrics: List<LyricLine>,
     private val songTitle: String,
-    private val effect: SlideEffect
+    private val effect: SlideEffect,
+    private val colorStyle: KaraokeColorStyle = KaraokeColorStyle.BLUE_WHITE,
+    private val lyricOffsetMs: Long = 0L
 ) {
     private data class Particle(
         val seedX: Float,
@@ -113,9 +114,9 @@ class KaraokeFrameRenderer(
 
     private val bottomScrimPaint = Paint().apply {
         shader = LinearGradient(
-            0f, height * 0.62f, 0f, height.toFloat(),
-            intArrayOf(Color.TRANSPARENT, Color.argb(190, 0, 0, 0), Color.argb(235, 0, 0, 0)),
-            floatArrayOf(0f, 0.55f, 1f),
+            0f, height * 0.60f, 0f, height.toFloat(),
+            intArrayOf(Color.TRANSPARENT, Color.argb(170, 0, 0, 0), Color.argb(230, 0, 0, 0)),
+            floatArrayOf(0f, 0.50f, 1f),
             Shader.TileMode.CLAMP
         )
     }
@@ -128,48 +129,65 @@ class KaraokeFrameRenderer(
         setShadowLayer(8f * uiScale, 0f, 3f * uiScale, Color.BLACK)
     }
 
-    private val lyricStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.BLACK
+    // Classic Vietnamese Karaoke Paints (Arirang / Trong Hieu style)
+    private val unsungOuterStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 9f * uiScale
+        strokeWidth = 10f * uiScale
         strokeJoin = Paint.Join.ROUND
-        textSize = 44f * uiScale
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        textAlign = Paint.Align.CENTER
+        textAlign = Paint.Align.LEFT
+        color = when (colorStyle) {
+            KaraokeColorStyle.BLUE_WHITE -> Color.parseColor("#001933")
+            KaraokeColorStyle.GOLD_RED -> Color.parseColor("#1A0500")
+            KaraokeColorStyle.PINK_WHITE -> Color.parseColor("#2B0022")
+        }
     }
 
-    private val lyricBasePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val unsungFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
         color = Color.WHITE
-        style = Paint.Style.FILL
-        textSize = 44f * uiScale
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        textAlign = Paint.Align.CENTER
+        textAlign = Paint.Align.LEFT
     }
 
-    private val lyricFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#FACC15")
-        style = Paint.Style.FILL
-        textSize = 44f * uiScale
-        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        textAlign = Paint.Align.CENTER
-    }
-
-    private val nextLyricStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(210, 0, 0, 0)
+    // Sung text has a crisp contrasting outer halo + vibrant fill (iconic Vietnamese karaoke look)
+    private val sungOuterStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 7f * uiScale
+        strokeWidth = 11f * uiScale
         strokeJoin = Paint.Join.ROUND
-        textSize = 34f * uiScale
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        textAlign = Paint.Align.CENTER
+        textAlign = Paint.Align.LEFT
+        color = when (colorStyle) {
+            KaraokeColorStyle.BLUE_WHITE -> Color.WHITE
+            KaraokeColorStyle.GOLD_RED -> Color.parseColor("#991B1B")
+            KaraokeColorStyle.PINK_WHITE -> Color.WHITE
+        }
     }
 
-    private val nextLyricPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#E5E7EB")
+    private val sungFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        textSize = 34f * uiScale
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        textAlign = Paint.Align.CENTER
+        textAlign = Paint.Align.LEFT
+        color = when (colorStyle) {
+            KaraokeColorStyle.BLUE_WHITE -> Color.parseColor("#0066FF") // Royal blue karaoke sweep
+            KaraokeColorStyle.GOLD_RED -> Color.parseColor("#FACC15")   // Bright gold
+            KaraokeColorStyle.PINK_WHITE -> Color.parseColor("#EC4899") // Vibrant lotus pink
+        }
+    }
+
+    private val countdownDotFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = when (colorStyle) {
+            KaraokeColorStyle.BLUE_WHITE -> Color.parseColor("#38BDF8")
+            KaraokeColorStyle.GOLD_RED -> Color.parseColor("#FACC15")
+            KaraokeColorStyle.PINK_WHITE -> Color.parseColor("#F472B6")
+        }
+    }
+
+    private val countdownDotStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 3.5f * uiScale
+        color = Color.WHITE
     }
 
     private val particlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -254,7 +272,7 @@ class KaraokeFrameRenderer(
             }
         }
 
-        canvas.drawRect(0f, height * 0.60f, width.toFloat(), height.toFloat(), bottomScrimPaint)
+        canvas.drawRect(0f, height * 0.58f, width.toFloat(), height.toFloat(), bottomScrimPaint)
 
         if (timeMs < 4200L && songTitle.isNotBlank()) {
             val alpha = when {
@@ -263,10 +281,10 @@ class KaraokeFrameRenderer(
                 else -> 1f
             }.coerceIn(0f, 1f)
             titlePaint.alpha = (alpha * 255).toInt()
-            canvas.drawText(songTitle, width / 2f, height * 0.14f, titlePaint)
+            canvas.drawText(songTitle, width / 2f, height * 0.13f, titlePaint)
         }
 
-        drawKaraokeLyrics(canvas, timeMs)
+        drawVietnameseKaraokeLyrics(canvas, timeMs - lyricOffsetMs)
     }
 
     private fun resolveEffect(slideIndex: Int): SlideEffect {
@@ -311,13 +329,12 @@ class KaraokeFrameRenderer(
             bgDimPaint.alpha = (alpha * 110).toInt().coerceIn(0, 255)
             canvas.drawRect(0f, 0f, cw, ch, bgDimPaint)
 
-            // Video clips stay steady; photos get gentle Ken Burns zoom
             val zoom = if (isVideo) 1.0f else (1.0f + 0.07f * progress)
             val fitScale = minOf((cw * 0.74f) / bw, (ch * 0.86f) / bh) * zoom
             val drawW = bw * fitScale
             val drawH = bh * fitScale
             val dx = (cw - drawW) / 2f
-            val dy = (ch - drawH) / 2f - ch * 0.03f
+            val dy = (ch - drawH) / 2f - ch * 0.04f
 
             matrix.reset()
             matrix.postScale(fitScale, fitScale)
@@ -360,70 +377,129 @@ class KaraokeFrameRenderer(
         }
     }
 
-    private fun drawKaraokeLyrics(canvas: Canvas, timeMs: Long) {
+    /**
+     * Classic Vietnamese 2-line alternating ("ping-pong") karaoke renderer:
+     * - Even index (0, 2, 4...) sits on TOP line (left-aligned margin)
+     * - Odd index (1, 3, 5...) sits on BOTTOM line (right-aligned margin)
+     * - Next line stays visible on the opposite row before it starts so eyes never jump
+     * - Shows 3-dot countdown (● ● ●) before intro or after long musical interludes
+     */
+    private fun drawVietnameseKaraokeLyrics(canvas: Canvas, tMs: Long) {
         if (lyrics.isEmpty()) return
 
+        // Find current or next upcoming line index
         var activeIdx = -1
         for (i in lyrics.indices) {
-            val l = lyrics[i]
-            if (timeMs in l.startMs..l.endMs) {
+            if (tMs <= lyrics[i].endMs) {
                 activeIdx = i
-                break
-            }
-            if (timeMs < l.startMs) {
-                if (l.startMs - timeMs <= 1200L) activeIdx = i
                 break
             }
         }
         if (activeIdx == -1) return
 
         val cur = lyrics[activeIdx]
-        val next = lyrics.getOrNull(activeIdx + 1)
+        val prevEnd = if (activeIdx > 0) lyrics[activeIdx - 1].endMs else -10_000L
+        val gapBeforeCur = cur.startMs - prevEnd
 
-        val curY = height * 0.855f
-        val nextY = height * 0.935f
-        val centerX = width / 2f
-        val maxTextWidth = width * 0.90f
+        // Hide lines during very long musical interludes until 3.6 seconds before singing starts
+        if (tMs < cur.startMs - 3600L) return
 
-        var fontSize = 44f * uiScale
-        val minFontSize = 26f * uiScale
-        lyricBasePaint.textSize = fontSize
-        while (lyricBasePaint.measureText(cur.text) > maxTextWidth && fontSize > minFontSize) {
-            fontSize -= 2f * uiScale
-            lyricBasePaint.textSize = fontSize
-        }
-        lyricStrokePaint.textSize = fontSize
-        lyricFillPaint.textSize = fontSize
-
-        val textWidth = lyricBasePaint.measureText(cur.text)
-        val textLeft = centerX - textWidth / 2f
-        val wipeProgress = if (timeMs <= cur.startMs) {
-            0f
+        // Determine which line occupies TOP (even) and which occupies BOTTOM (odd)
+        val topIdx: Int
+        val bottomIdx: Int
+        if (activeIdx % 2 == 0) {
+            topIdx = activeIdx
+            bottomIdx = if (activeIdx + 1 < lyrics.size) activeIdx + 1 else -1
         } else {
-            ((timeMs - cur.startMs).toFloat() / (cur.endMs - cur.startMs).coerceAtLeast(1L)).coerceIn(0f, 1f)
+            bottomIdx = activeIdx
+            topIdx = if (activeIdx + 1 < lyrics.size) activeIdx + 1 else -1
         }
 
-        canvas.drawText(cur.text, centerX, curY, lyricStrokePaint)
-        canvas.drawText(cur.text, centerX, curY, lyricBasePaint)
+        val topY = height * 0.825f
+        val bottomY = height * 0.925f
 
+        // Draw 3-dot countdown above the active line if coming out of intro or >= 3.5s gap
+        val msUntilStart = cur.startMs - tMs
+        if (gapBeforeCur >= 3500L && msUntilStart in 1L..3200L) {
+            val dotsRemaining = when {
+                msUntilStart > 2100L -> 3
+                msUntilStart > 1050L -> 2
+                else -> 1
+            }
+            val dotY = if (activeIdx % 2 == 0) topY - 56f * uiScale else bottomY - 56f * uiScale
+            val startX = if (activeIdx % 2 == 0) width * 0.08f else width * 0.50f
+            val r = 11f * uiScale
+            val spacing = 32f * uiScale
+            for (d in 0 until dotsRemaining) {
+                val cx = startX + d * spacing
+                canvas.drawCircle(cx, dotY, r, countdownDotFill)
+                canvas.drawCircle(cx, dotY, r, countdownDotStroke)
+            }
+        }
+
+        if (topIdx >= 0) {
+            val line = lyrics[topIdx]
+            val wipe = computeWipe(line, tMs)
+            drawKaraokeLine(canvas, line.text, topY, alignLeft = true, wipeProgress = wipe)
+        }
+
+        if (bottomIdx >= 0) {
+            val line = lyrics[bottomIdx]
+            val wipe = computeWipe(line, tMs)
+            drawKaraokeLine(canvas, line.text, bottomY, alignLeft = false, wipeProgress = wipe)
+        }
+    }
+
+    private fun computeWipe(line: LyricLine, tMs: Long): Float {
+        if (tMs <= line.startMs) return 0f
+        if (tMs >= line.endMs) return 1f
+        return ((tMs - line.startMs).toFloat() / (line.endMs - line.startMs).coerceAtLeast(1L)).coerceIn(0f, 1f)
+    }
+
+    private fun drawKaraokeLine(
+        canvas: Canvas,
+        text: String,
+        baselineY: Float,
+        alignLeft: Boolean,
+        wipeProgress: Float
+    ) {
+        val marginX = width * 0.06f
+        val maxTextW = width * 0.86f
+
+        var fontSize = 46f * uiScale
+        val minFontSize = 26f * uiScale
+        unsungFill.textSize = fontSize
+        while (unsungFill.measureText(text) > maxTextW && fontSize > minFontSize) {
+            fontSize -= 2f * uiScale
+            unsungFill.textSize = fontSize
+        }
+        unsungOuterStroke.textSize = fontSize
+        sungOuterStroke.textSize = fontSize
+        sungFill.textSize = fontSize
+
+        val textW = unsungFill.measureText(text)
+        val x = if (alignLeft) {
+            marginX
+        } else {
+            (width - marginX - textW).coerceAtLeast(marginX)
+        }
+
+        // 1. Base un-sung text (white fill + thick dark outline)
+        canvas.drawText(text, x, baselineY, unsungOuterStroke)
+        canvas.drawText(text, x, baselineY, unsungFill)
+
+        // 2. Smooth left-to-right karaoke sweep (vibrant fill + bright contrasting outline)
         if (wipeProgress > 0f) {
             canvas.save()
-            canvas.clipRect(textLeft, curY - fontSize * 1.2f, textLeft + textWidth * wipeProgress, curY + fontSize * 0.4f)
-            canvas.drawText(cur.text, centerX, curY, lyricFillPaint)
+            canvas.clipRect(
+                x - 10f * uiScale,
+                baselineY - fontSize * 1.25f,
+                x + textW * wipeProgress,
+                baselineY + fontSize * 0.45f
+            )
+            canvas.drawText(text, x, baselineY, sungOuterStroke)
+            canvas.drawText(text, x, baselineY, sungFill)
             canvas.restore()
-        }
-
-        if (next != null) {
-            var nextSize = 33f * uiScale
-            val minNext = 22f * uiScale
-            nextLyricPaint.textSize = nextSize
-            while (nextLyricPaint.measureText(next.text) > maxTextWidth && nextSize > minNext) {
-                nextSize -= 2f * uiScale
-                nextLyricPaint.textSize = nextSize
-            }
-            nextLyricStrokePaint.textSize = nextSize
-            canvas.drawText(next.text, centerX, nextY, nextLyricStrokePaint)
-            canvas.drawText(next.text, centerX, nextY, nextLyricPaint)
         }
     }
 

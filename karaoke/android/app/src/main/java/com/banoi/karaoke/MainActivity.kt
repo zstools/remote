@@ -34,6 +34,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSearchOnline: Button
     private lateinit var tvSongStatus: TextView
     private lateinit var btnEditLyrics: Button
+    private lateinit var btnSyncPreview: Button
+    private lateinit var rgColorStyle: RadioGroup
     private lateinit var btnPickPhotos: Button
     private lateinit var tvPhotoCount: TextView
     private lateinit var llPhotoStrip: LinearLayout
@@ -52,6 +54,7 @@ class MainActivity : AppCompatActivity() {
     private var selectedSongTitle: String = ""
     private var rawLyricsText: String = ""
     private var parsedLyrics: List<LyricLine> = emptyList()
+    private var hasCustomSyncedLyrics: Boolean = false
     private val selectedMedia = mutableListOf<MediaItem>()
     private var lastExportedVideoUri: Uri? = null
     private var isExporting = false
@@ -78,6 +81,7 @@ class MainActivity : AppCompatActivity() {
             } catch (_: Exception) {
             }
             selectedAudioUri = uri
+            hasCustomSyncedLyrics = false
             val name = queryFileName(uri).substringBeforeLast(".")
             selectedSongTitle = name
             if (etSongQuery.text.isNullOrBlank()) {
@@ -117,6 +121,8 @@ class MainActivity : AppCompatActivity() {
         btnSearchOnline = findViewById(R.id.btnSearchOnline)
         tvSongStatus = findViewById(R.id.tvSongStatus)
         btnEditLyrics = findViewById(R.id.btnEditLyrics)
+        btnSyncPreview = findViewById(R.id.btnSyncPreview)
+        rgColorStyle = findViewById(R.id.rgColorStyle)
         btnPickPhotos = findViewById(R.id.btnPickPhotos)
         tvPhotoCount = findViewById(R.id.tvPhotoCount)
         llPhotoStrip = findViewById(R.id.llPhotoStrip)
@@ -142,6 +148,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnEditLyrics.setOnClickListener { showLyricsEditorDialog() }
+        btnSyncPreview.setOnClickListener { openSyncPreview() }
         btnPickPhotos.setOnClickListener { mediaPicker.launch(arrayOf("image/*", "video/*")) }
         btnCreateVideo.setOnClickListener { startVideoExport() }
 
@@ -239,6 +246,7 @@ class MainActivity : AppCompatActivity() {
                     val durMs = selectedAudioUri?.let { VideoExportEngine.getAudioDurationMs(this, it) }
                         ?: (best.durationSec * 1000L).coerceAtLeast(180_000L)
                     parsedLyrics = LrcParser.parseLrc(rawLyricsText, durMs)
+                    hasCustomSyncedLyrics = false
                 }
 
                 if (onlineSongs.isNotEmpty()) {
@@ -335,6 +343,7 @@ class MainActivity : AppCompatActivity() {
                 rawLyricsText = input.text.toString()
                 val durMs = selectedAudioUri?.let { VideoExportEngine.getAudioDurationMs(this, it) } ?: 180_000L
                 parsedLyrics = LrcParser.parseLrc(rawLyricsText, durMs)
+                hasCustomSyncedLyrics = false
                 val audioName = if (selectedSongTitle.isNotBlank()) selectedSongTitle else "Chưa chọn nhạc"
                 updateSongStatus("✓ Nhạc: $audioName\n✓ Đã lưu ${parsedLyrics.size} câu lời Karaoke")
             }
@@ -407,6 +416,69 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun selectedColorStyle(): KaraokeColorStyle {
+        return when (rgColorStyle.checkedRadioButtonId) {
+            R.id.rbColorGold -> KaraokeColorStyle.GOLD_RED
+            R.id.rbColorPink -> KaraokeColorStyle.PINK_WHITE
+            else -> KaraokeColorStyle.BLUE_WHITE
+        }
+    }
+
+    private fun openSyncPreview() {
+        val audioUri = selectedAudioUri
+        if (audioUri == null) {
+            Toast.makeText(this, "Bà hãy chọn hoặc tải 1 bài nhạc trước nhé!", Toast.LENGTH_LONG).show()
+            return
+        }
+        val durMs = VideoExportEngine.getAudioDurationMs(this, audioUri)
+        val currentLyrics = if (hasCustomSyncedLyrics && parsedLyrics.isNotEmpty()) {
+            parsedLyrics
+        } else if (rawLyricsText.isNotBlank()) {
+            LrcParser.parseLrc(rawLyricsText, durMs)
+        } else {
+            parsedLyrics
+        }
+        if (currentLyrics.isEmpty()) {
+            Toast.makeText(this, "Chưa có lời bài hát! Bấm 'Sửa lời' để dán lời vào trước.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        // Grab first photo (or video frame) for the live preview backdrop
+        val previewBmp = selectedMedia.firstOrNull()?.let { item ->
+            try {
+                if (item.isVideo) {
+                    val mmr = MediaMetadataRetriever()
+                    mmr.setDataSource(this, item.uri)
+                    val b = mmr.getFrameAtTime(0L)
+                    mmr.release()
+                    b
+                } else {
+                    contentResolver.openInputStream(item.uri)?.use {
+                        android.graphics.BitmapFactory.decodeStream(it)
+                    }
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        val title = selectedSongTitle.ifBlank { etSongQuery.text.toString().trim().ifEmpty { "Karaoke Của Bà" } }
+        SyncPreviewDialog(
+            ctx = this,
+            audioUri = audioUri,
+            previewPhoto = previewBmp,
+            initialLyrics = currentLyrics,
+            songTitle = title,
+            effect = selectedEffect(),
+            colorStyle = selectedColorStyle(),
+            initialOffsetMs = 0L
+        ) { syncedLyrics, _ ->
+            parsedLyrics = syncedLyrics
+            hasCustomSyncedLyrics = true
+            updateSongStatus("✓ Nhạc: $title\n✓ Đã căn khớp nhịp ${syncedLyrics.size} câu Karaoke!")
+        }.show()
+    }
+
     private fun startVideoExport() {
         if (isExporting) return
         val audioUri = selectedAudioUri
@@ -428,9 +500,16 @@ class MainActivity : AppCompatActivity() {
 
         val mediaCopy = selectedMedia.toList()
         val effect = selectedEffect()
+        val colorStyle = selectedColorStyle()
         val title = selectedSongTitle.ifBlank { etSongQuery.text.toString().trim().ifEmpty { "Karaoke Cua Ba" } }
         val durMs = VideoExportEngine.getAudioDurationMs(this, audioUri)
-        val finalLyrics = if (rawLyricsText.isNotBlank()) LrcParser.parseLrc(rawLyricsText, durMs) else parsedLyrics
+        val finalLyrics = if (hasCustomSyncedLyrics && parsedLyrics.isNotEmpty()) {
+            parsedLyrics
+        } else if (rawLyricsText.isNotBlank()) {
+            LrcParser.parseLrc(rawLyricsText, durMs)
+        } else {
+            parsedLyrics
+        }
 
         executor.execute {
             try {
@@ -440,7 +519,8 @@ class MainActivity : AppCompatActivity() {
                     mediaItems = mediaCopy,
                     lyrics = finalLyrics,
                     songTitle = title,
-                    effect = effect
+                    effect = effect,
+                    colorStyle = colorStyle
                 ) { pct, msg ->
                     runOnUiThread {
                         progressExport.progress = pct

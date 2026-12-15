@@ -16,6 +16,12 @@ enum class SlideEffect {
     SLIDE
 }
 
+enum class KaraokeColorStyle {
+    BLUE_WHITE, // Chuẩn Karaoke Việt Nam / Trọng Hiếu: chữ trắng viền xanh đen -> tô xanh dương viền trắng
+    GOLD_RED,   // Chuẩn Bolero: chữ trắng viền đen -> tô vàng rực viền đỏ đậm
+    PINK_WHITE  // Tone nữ nhẹ nhàng: chữ trắng viền tím đậm -> tô hồng sen viền trắng
+}
+
 data class MediaItem(
     val uri: Uri,
     val isVideo: Boolean,
