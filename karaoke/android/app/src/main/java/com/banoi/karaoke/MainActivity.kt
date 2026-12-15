@@ -1,0 +1,441 @@
+// z:\ba-noi\karaoke\android\app\src\main\java\com\banoi\karaoke\MainActivity.kt
+package com.banoi.karaoke
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.speech.RecognizerIntent
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.RadioGroup
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
+import java.util.concurrent.Executors
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var etSongQuery: EditText
+    private lateinit var btnVoiceSearch: Button
+    private lateinit var btnPickAudio: Button
+    private lateinit var btnSearchOnline: Button
+    private lateinit var tvSongStatus: TextView
+    private lateinit var btnEditLyrics: Button
+    private lateinit var btnPickPhotos: Button
+    private lateinit var tvPhotoCount: TextView
+    private lateinit var llPhotoStrip: LinearLayout
+    private lateinit var rgEffect: RadioGroup
+    private lateinit var btnCreateVideo: Button
+    private lateinit var progressExport: ProgressBar
+    private lateinit var tvExportStatus: TextView
+    private lateinit var llResultActions: LinearLayout
+    private lateinit var btnPlayVideo: Button
+    private lateinit var btnShareVideo: Button
+    private lateinit var btnMusicServerConfig: Button
+
+    private val executor = Executors.newSingleThreadExecutor()
+
+    private var selectedAudioUri: Uri? = null
+    private var selectedSongTitle: String = ""
+    private var rawLyricsText: String = ""
+    private var parsedLyrics: List<LyricLine> = emptyList()
+    private val selectedPhotos = mutableListOf<Uri>()
+    private var lastExportedVideoUri: Uri? = null
+    private var isExporting = false
+
+    private val voiceLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            val matches = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val spoken = matches?.firstOrNull()?.trim()
+            if (!spoken.isNullOrEmpty()) {
+                etSongQuery.setText(spoken)
+                searchSongAndLyrics(spoken)
+            }
+        }
+    }
+
+    private val audioPicker = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Exception) {
+            }
+            selectedAudioUri = uri
+            val name = queryFileName(uri).substringBeforeLast(".")
+            selectedSongTitle = name
+            if (etSongQuery.text.isNullOrBlank()) {
+                etSongQuery.setText(name)
+            }
+            updateSongStatus("✓ Đã chọn nhạc: $name\nĐang tự tìm lời karaoke...")
+            fetchLyricsOnly(name)
+        }
+    }
+
+    private val photoPicker = registerForActivityResult(
+        ActivityResultContracts.GetMultipleContents()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            selectedPhotos.clear()
+            selectedPhotos.addAll(uris)
+            renderPhotoStrip()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+
+        etSongQuery = findViewById(R.id.etSongQuery)
+        btnVoiceSearch = findViewById(R.id.btnVoiceSearch)
+        btnPickAudio = findViewById(R.id.btnPickAudio)
+        btnSearchOnline = findViewById(R.id.btnSearchOnline)
+        tvSongStatus = findViewById(R.id.tvSongStatus)
+        btnEditLyrics = findViewById(R.id.btnEditLyrics)
+        btnPickPhotos = findViewById(R.id.btnPickPhotos)
+        tvPhotoCount = findViewById(R.id.tvPhotoCount)
+        llPhotoStrip = findViewById(R.id.llPhotoStrip)
+        rgEffect = findViewById(R.id.rgEffect)
+        btnCreateVideo = findViewById(R.id.btnCreateVideo)
+        progressExport = findViewById(R.id.progressExport)
+        tvExportStatus = findViewById(R.id.tvExportStatus)
+        llResultActions = findViewById(R.id.llResultActions)
+        btnPlayVideo = findViewById(R.id.btnPlayVideo)
+        btnShareVideo = findViewById(R.id.btnShareVideo)
+        btnMusicServerConfig = findViewById(R.id.btnMusicServerConfig)
+
+        btnVoiceSearch.setOnClickListener { startVoiceInput() }
+        btnPickAudio.setOnClickListener { audioPicker.launch(arrayOf("audio/*")) }
+
+        btnSearchOnline.setOnClickListener {
+            val q = etSongQuery.text.toString().trim()
+            if (q.isEmpty()) {
+                Toast.makeText(this, "Bà hãy gõ hoặc bấm Micro nói tên bài hát nhé!", Toast.LENGTH_LONG).show()
+            } else {
+                searchSongAndLyrics(q)
+            }
+        }
+
+        btnEditLyrics.setOnClickListener { showLyricsEditorDialog() }
+        btnPickPhotos.setOnClickListener { photoPicker.launch("image/*") }
+        btnCreateVideo.setOnClickListener { startVideoExport() }
+
+        btnPlayVideo.setOnClickListener {
+            val uri = lastExportedVideoUri ?: return@setOnClickListener
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "video/mp4")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, "Xem video Karaoke"))
+        }
+
+        btnShareVideo.setOnClickListener {
+            val uri = lastExportedVideoUri ?: return@setOnClickListener
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "video/mp4"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, "Gửi video qua Zalo / Facebook"))
+        }
+
+        btnMusicServerConfig.setOnClickListener { showMusicServerDialog() }
+    }
+
+    private fun startVoiceInput() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Bà hãy nói tên bài hát muốn làm Karaoke...")
+        }
+        try {
+            voiceLauncher.launch(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Máy chưa hỗ trợ nhập giọng nói, bà gõ tên bài nhé!", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun searchSongAndLyrics(query: String) {
+        // Direct audio URL pasted
+        if (query.startsWith("http://") || query.startsWith("https://")) {
+            val serverUrl = OnlineAudioClient.getMusicServerUrl(this)
+            val isYoutube = query.contains("youtube.com") || query.contains("youtu.be")
+            if (isYoutube && serverUrl.isEmpty()) {
+                Toast.makeText(this, "Cần cấu hình Server tìm nhạc YouTube để tải link YouTube!", Toast.LENGTH_LONG).show()
+                return
+            }
+            updateSongStatus("Đang tải nhạc từ đường dẫn...")
+            executor.execute {
+                try {
+                    val downloadUrl = if (isYoutube) {
+                        "$serverUrl/audio?url=${java.net.URLEncoder.encode(query, "UTF-8")}"
+                    } else {
+                        query
+                    }
+                    val file = OnlineAudioClient.downloadAudioToCache(this, downloadUrl, "online_song.m4a")
+                    val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                    runOnUiThread {
+                        selectedAudioUri = uri
+                        selectedSongTitle = "Bài hát của bà"
+                        updateSongStatus("✓ Đã tải xong nhạc! Bà bấm 'Xem / Sửa lời' nếu cần thêm lời.")
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread { updateSongStatus("⚠ Lỗi tải nhạc: ${e.message}") }
+                }
+            }
+            return
+        }
+
+        val serverUrl = OnlineAudioClient.getMusicServerUrl(this)
+        updateSongStatus("Đang tìm lời karaoke & nhạc cho \"$query\"...")
+
+        executor.execute {
+            val lrcList = try {
+                LrclibClient.searchLyrics(query)
+            } catch (_: Exception) {
+                emptyList()
+            }
+
+            val onlineSongs = if (serverUrl.isNotEmpty()) {
+                try {
+                    OnlineAudioClient.searchOnlineSongs(serverUrl, "$query karaoke")
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            } else {
+                emptyList()
+            }
+
+            runOnUiThread {
+                // Apply best lyrics automatically if found
+                if (lrcList.isNotEmpty()) {
+                    val best = lrcList.first()
+                    selectedSongTitle = best.trackName
+                    rawLyricsText = best.syncedLyrics ?: best.plainLyrics ?: ""
+                    val durMs = selectedAudioUri?.let { VideoExportEngine.getAudioDurationMs(this, it) }
+                        ?: (best.durationSec * 1000L).coerceAtLeast(180_000L)
+                    parsedLyrics = LrcParser.parseLrc(rawLyricsText, durMs)
+                }
+
+                if (onlineSongs.isNotEmpty()) {
+                    showOnlineSongPickerDialog(onlineSongs, lrcList.isNotEmpty())
+                } else {
+                    val audioState = if (selectedAudioUri != null) "✓ Đã có file nhạc" else "⚠ Chưa có file nhạc (bấm 'Nhạc trong máy')"
+                    val lyricState = if (parsedLyrics.isNotEmpty()) {
+                        "✓ Đã tìm thấy ${parsedLyrics.size} câu lời Karaoke!"
+                    } else {
+                        "Chưa thấy lời tự động (bà có thể bấm 'Xem / Sửa lời' để dán vào)"
+                    }
+                    updateSongStatus("$audioState\n$lyricState")
+                }
+            }
+        }
+    }
+
+    private fun fetchLyricsOnly(title: String) {
+        executor.execute {
+            val lrcList = try {
+                LrclibClient.searchLyrics(title)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            runOnUiThread {
+                if (lrcList.isNotEmpty()) {
+                    val best = lrcList.first()
+                    rawLyricsText = best.syncedLyrics ?: best.plainLyrics ?: ""
+                    val durMs = selectedAudioUri?.let { VideoExportEngine.getAudioDurationMs(this, it) } ?: 180_000L
+                    parsedLyrics = LrcParser.parseLrc(rawLyricsText, durMs)
+                    val syncedTag = if (best.syncedLyrics != null) "(khớp nhịp chuẩn)" else "(tự chia nhịp)"
+                    updateSongStatus("✓ Nhạc: $selectedSongTitle\n✓ Đã tải ${parsedLyrics.size} câu lời $syncedTag")
+                } else {
+                    updateSongStatus("✓ Nhạc: $selectedSongTitle\nChưa thấy lời tự động — bà gõ tên bài rồi bấm 'Tìm nhạc & lời' hoặc dán lời.")
+                }
+            }
+        }
+    }
+
+    private fun showOnlineSongPickerDialog(songs: List<OnlineSongItem>, hasLyrics: Boolean) {
+        val labels = songs.map { "${it.title} (${it.durationSec / 60}:${(it.durationSec % 60).toString().padStart(2, '0')})" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Chọn bản nhạc Karaoke")
+            .setItems(labels) { _, which ->
+                val chosen = songs[which]
+                updateSongStatus("Đang tải nhạc \"${chosen.title}\"...")
+                executor.execute {
+                    try {
+                        val file = OnlineAudioClient.downloadAudioToCache(this, chosen.streamUrl, "yt_${chosen.id}.m4a")
+                        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                        val durMs = VideoExportEngine.getAudioDurationMs(this, uri)
+                        if (rawLyricsText.isNotEmpty()) {
+                            parsedLyrics = LrcParser.parseLrc(rawLyricsText, durMs)
+                        }
+                        runOnUiThread {
+                            selectedAudioUri = uri
+                            if (selectedSongTitle.isBlank()) selectedSongTitle = chosen.title
+                            val lrcInfo = if (hasLyrics) "✓ Đã có ${parsedLyrics.size} câu lời Karaoke!" else "Bấm 'Xem / Sửa lời' nếu muốn thêm lời"
+                            updateSongStatus("✓ Đã tải nhạc: ${chosen.title}\n$lrcInfo")
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread { updateSongStatus("⚠ Không tải được nhạc: ${e.message}") }
+                    }
+                }
+            }
+            .setNegativeButton("Đóng", null)
+            .show()
+    }
+
+    private fun showLyricsEditorDialog() {
+        val input = EditText(this).apply {
+            setText(rawLyricsText)
+            hint = "Dán lời bài hát hoặc lời định dạng [00:15.00] câu hát..."
+            minLines = 8
+            maxLines = 14
+            textSize = 15f
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Lời Karaoke (có thể sửa hoặc dán thêm)")
+            .setView(input)
+            .setPositiveButton("Lưu lời") { _, _ ->
+                rawLyricsText = input.text.toString()
+                val durMs = selectedAudioUri?.let { VideoExportEngine.getAudioDurationMs(this, it) } ?: 180_000L
+                parsedLyrics = LrcParser.parseLrc(rawLyricsText, durMs)
+                val audioName = if (selectedSongTitle.isNotBlank()) selectedSongTitle else "Chưa chọn nhạc"
+                updateSongStatus("✓ Nhạc: $audioName\n✓ Đã lưu ${parsedLyrics.size} câu lời Karaoke")
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
+
+    private fun renderPhotoStrip() {
+        tvPhotoCount.text = "✓ Đã chọn ${selectedPhotos.size} ảnh kỷ niệm"
+        llPhotoStrip.removeAllViews()
+        val sizePx = (78 * resources.displayMetrics.density).toInt()
+        val marginPx = (6 * resources.displayMetrics.density).toInt()
+
+        for (uri in selectedPhotos.take(20)) {
+            val iv = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(sizePx, sizePx).apply {
+                    marginEnd = marginPx
+                }
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setImageURI(uri)
+            }
+            llPhotoStrip.addView(iv)
+        }
+    }
+
+    private fun selectedEffect(): SlideEffect {
+        return when (rgEffect.checkedRadioButtonId) {
+            R.id.rbKenBurns -> SlideEffect.KEN_BURNS
+            R.id.rbRomantic -> SlideEffect.ROMANTIC
+            R.id.rbSlide -> SlideEffect.SLIDE
+            else -> SlideEffect.AUTO
+        }
+    }
+
+    private fun startVideoExport() {
+        if (isExporting) return
+        val audioUri = selectedAudioUri
+        if (audioUri == null) {
+            Toast.makeText(this, "Bà hãy chọn 1 bài nhạc ở Bước 1 trước nhé!", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (selectedPhotos.isEmpty()) {
+            Toast.makeText(this, "Bà hãy chọn ít nhất 1 tấm ảnh ở Bước 2 nhé!", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        isExporting = true
+        btnCreateVideo.isEnabled = false
+        llResultActions.visibility = View.GONE
+        progressExport.visibility = View.VISIBLE
+        progressExport.progress = 0
+        tvExportStatus.text = "Đang bắt đầu làm video cho bà..."
+
+        val photosCopy = selectedPhotos.toList()
+        val effect = selectedEffect()
+        val title = selectedSongTitle.ifBlank { etSongQuery.text.toString().trim().ifEmpty { "Karaoke Của Bà" } }
+        val durMs = VideoExportEngine.getAudioDurationMs(this, audioUri)
+        val finalLyrics = if (rawLyricsText.isNotBlank()) LrcParser.parseLrc(rawLyricsText, durMs) else parsedLyrics
+
+        executor.execute {
+            try {
+                val savedUri = VideoExportEngine.exportKaraokeMp4(
+                    ctx = this,
+                    audioUri = audioUri,
+                    photoUris = photosCopy,
+                    lyrics = finalLyrics,
+                    songTitle = title,
+                    effect = effect
+                ) { pct, msg ->
+                    runOnUiThread {
+                        progressExport.progress = pct
+                        tvExportStatus.text = msg
+                    }
+                }
+
+                runOnUiThread {
+                    isExporting = false
+                    btnCreateVideo.isEnabled = true
+                    lastExportedVideoUri = savedUri
+                    llResultActions.visibility = View.VISIBLE
+                    Toast.makeText(this, "Xong rồi! Video đã lưu vào Thư viện ảnh!", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    isExporting = false
+                    btnCreateVideo.isEnabled = true
+                    tvExportStatus.text = "⚠ Có lỗi khi tạo video: ${e.message}"
+                }
+            }
+        }
+    }
+
+    private fun showMusicServerDialog() {
+        val input = EditText(this).apply {
+            hint = "https://banoi-music.onrender.com"
+            setText(OnlineAudioClient.getMusicServerUrl(this@MainActivity))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Server tìm nhạc YouTube (tùy chọn)")
+            .setMessage("Nhập địa chỉ Music Server nếu muốn tìm & tải nhạc beat trực tiếp từ YouTube:")
+            .setView(input)
+            .setPositiveButton("Lưu") { _, _ ->
+                OnlineAudioClient.setMusicServerUrl(this, input.text.toString())
+                Toast.makeText(this, "Đã lưu địa chỉ Music Server!", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Hủy", null)
+            .show()
+    }
+
+    private fun updateSongStatus(msg: String) {
+        tvSongStatus.text = msg
+    }
+
+    private fun queryFileName(uri: Uri): String {
+        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (idx >= 0 && cursor.moveToFirst()) {
+                return cursor.getString(idx) ?: "Nhạc của bà"
+            }
+        }
+        return "Nhạc của bà"
+    }
+
+    override fun onDestroy() {
+        executor.shutdownNow()
+        super.onDestroy()
+    }
+}

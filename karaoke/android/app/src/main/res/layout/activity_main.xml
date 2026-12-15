@@ -1,0 +1,321 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FFFBF5"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="18dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="KARAOKE CỦA BÀ"
+            android:textColor="#9A3412"
+            android:textSize="28sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="16dp"
+            android:gravity="center"
+            android:text="Chỉ 3 bước đơn giản để làm video kỷ niệm Ông &amp; Bà"
+            android:textColor="#57534E"
+            android:textSize="16sp" />
+
+        <!-- BƯỚC 1: CHỌN BÀI NHẠC & LỜI -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#FFFFFF"
+            android:elevation="2dp"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="BƯỚC 1: CHỌN BÀI NHẠC &amp; LỜI"
+                android:textColor="#B45309"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/etSongQuery"
+                    android:layout_width="0dp"
+                    android:layout_height="54dp"
+                    android:layout_weight="1"
+                    android:background="#F5F5F4"
+                    android:hint="Gõ tên bài hát (VD: Duyên phận)"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:singleLine="true"
+                    android:textSize="17sp" />
+
+                <Button
+                    android:id="@+id/btnVoiceSearch"
+                    android:layout_width="64dp"
+                    android:layout_height="54dp"
+                    android:layout_marginStart="8dp"
+                    android:backgroundTint="#EA580C"
+                    android:text="🎤"
+                    android:textSize="22sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnPickAudio"
+                    android:layout_width="0dp"
+                    android:layout_height="60dp"
+                    android:layout_weight="1"
+                    android:backgroundTint="#0284C7"
+                    android:text="🎵 Nhạc trong máy"
+                    android:textColor="#FFFFFF"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnSearchOnline"
+                    android:layout_width="0dp"
+                    android:layout_height="60dp"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:backgroundTint="#D97706"
+                    android:text="🔍 Tìm nhạc &amp; lời"
+                    android:textColor="#FFFFFF"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvSongStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="#FEF3C7"
+                android:padding="10dp"
+                android:text="Chưa chọn bài nhạc nào"
+                android:textColor="#78350F"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/btnEditLyrics"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:text="📝 Xem / Sửa lời Karaoke"
+                android:textSize="15sp" />
+        </LinearLayout>
+
+        <!-- BƯỚC 2: CHỌN ẢNH ÔNG & BÀ -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="#FFFFFF"
+            android:elevation="2dp"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="BƯỚC 2: CHỌN ẢNH ÔNG &amp; BÀ"
+                android:textColor="#15803D"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnPickPhotos"
+                android:layout_width="match_parent"
+                android:layout_height="64dp"
+                android:layout_marginTop="10dp"
+                android:backgroundTint="#16A34A"
+                android:text="🖼️ CHỌN ẢNH KỶ NIỆM"
+                android:textColor="#FFFFFF"
+                android:textSize="19sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvPhotoCount"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Chưa chọn ảnh nào (nên chọn từ 5 đến 25 ảnh)"
+                android:textColor="#44403C"
+                android:textSize="15sp" />
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/llPhotoStrip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="84dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Kiểu chuyển ảnh:"
+                android:textColor="#44403C"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <RadioGroup
+                android:id="@+id/rgEffect"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:orientation="vertical">
+
+                <RadioButton
+                    android:id="@+id/rbAuto"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:checked="true"
+                    android:text="✨ Tự động đẹp (Xen kẽ mượt + ánh sáng)"
+                    android:textSize="16sp" />
+
+                <RadioButton
+                    android:id="@+id/rbKenBurns"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="🌿 Êm dịu (Phóng chậm + mờ dần)"
+                    android:textSize="16sp" />
+
+                <RadioButton
+                    android:id="@+id/rbRomantic"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="🌸 Lãng mạn (Hoa / ánh sáng lấp lánh rơi)"
+                    android:textSize="16sp" />
+
+                <RadioButton
+                    android:id="@+id/rbSlide"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="🎞️ Trượt mượt (Chuyển khung điện ảnh)"
+                    android:textSize="16sp" />
+            </RadioGroup>
+        </LinearLayout>
+
+        <!-- BƯỚC 3: TẠO VIDEO KARAOKE -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="#FFFFFF"
+            android:elevation="2dp"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="BƯỚC 3: XUẤT VIDEO KARAOKE"
+                android:textColor="#BE123C"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnCreateVideo"
+                android:layout_width="match_parent"
+                android:layout_height="76dp"
+                android:layout_marginTop="10dp"
+                android:backgroundTint="#E11D48"
+                android:text="🎬 TẠO VIDEO KARAOKE NGAY"
+                android:textColor="#FFFFFF"
+                android:textSize="21sp"
+                android:textStyle="bold" />
+
+            <ProgressBar
+                android:id="@+id/progressExport"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="18dp"
+                android:layout_marginTop="12dp"
+                android:max="100"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvExportStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:text=""
+                android:textColor="#1F2937"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/llResultActions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <Button
+                    android:id="@+id/btnPlayVideo"
+                    android:layout_width="0dp"
+                    android:layout_height="62dp"
+                    android:layout_weight="1"
+                    android:backgroundTint="#16A34A"
+                    android:text="▶ XEM VIDEO"
+                    android:textColor="#FFFFFF"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnShareVideo"
+                    android:layout_width="0dp"
+                    android:layout_height="62dp"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:backgroundTint="#2563EB"
+                    android:text="📤 GỬI ZALO"
+                    android:textColor="#FFFFFF"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnMusicServerConfig"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="Cài đặt Server tìm nhạc YouTube (Dành cho cháu)"
+            android:textColor="#78716C"
+            android:textSize="13sp" />
+
+    </LinearLayout>
+</ScrollView>

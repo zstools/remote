@@ -1,0 +1,12 @@
+{
+  "name": "banoi-karaoke-music-server",
+  "version": "1.0.0",
+  "description": "Lightweight YouTube karaoke beat search & M4A audio proxy for Karaoke Cua Ba",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

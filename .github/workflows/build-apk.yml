@@ -1,15 +1,15 @@
-name: Build Android APK
+name: Build Remote Android APK
 
 on:
   push:
     branches: [ main ]
     paths:
-      - 'android/**'
+      - 'remote/android/**'
       - '.github/workflows/build-apk.yml'
   workflow_dispatch:
 
 jobs:
-  build-apk:
+  build-remote-apk:
     runs-on: ubuntu-latest
 
     steps:
@@ -28,12 +28,12 @@ jobs:
           gradle-version: '8.7'
 
       - name: Build Debug APK
-        working-directory: android
+        working-directory: remote/android
         run: gradle assembleDebug --no-daemon
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: BaNoiRemote-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: remote/android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30

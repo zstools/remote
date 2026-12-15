@@ -3,14 +3,14 @@ node_modules/
 
 # Electron build artifacts
 desktop/dist/
+remote/desktop/dist/
 
 # Android / Gradle build outputs
-android/.gradle/
-android/.idea/
-android/local.properties
-android/build/
-android/app/build/
-android/*.iml
+**/.gradle/
+**/.idea/
+**/local.properties
+**/build/
+**/*.iml
 
 # OS / Editor
 .DS_Store
