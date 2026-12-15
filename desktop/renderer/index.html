@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bà Nội Remote — Siêu mượt</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Sidebar: Connection & Tools -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-dot" id="statusDot"></div>
+        <div>
+          <h1>Bà Nội Remote</h1>
+          <p id="statusText">Chưa kết nối</p>
+        </div>
+      </div>
+
+      <section class="card">
+        <h2>Kết nối máy bà</h2>
+        <label class="field">
+          <span>Server Signaling (wss:// hoặc ws://)</span>
+          <input id="serverUrl" type="text" placeholder="wss://banoi-signaling.onrender.com" />
+        </label>
+        <label class="field">
+          <span>Mã máy bà (6 số)</span>
+          <input id="pinInput" type="text" maxlength="12" placeholder="VD: 482915" />
+        </label>
+        <label class="field">
+          <span>Mật khẩu phòng (nếu có)</span>
+          <input id="tokenInput" type="password" placeholder="Để trống nếu không đặt" />
+        </label>
+        <div class="btn-row">
+          <button id="connectBtn" class="btn primary">Kết nối</button>
+          <button id="disconnectBtn" class="btn danger" disabled>Ngắt</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Chế độ tương tác</h2>
+        <div class="segmented" id="modeSwitch">
+          <button class="seg active" data-mode="control">Điều khiển</button>
+          <button class="seg" data-mode="guide">Chỉ tay cho bà</button>
+        </div>
+        <p class="hint" id="modeHint">
+          Chạm &amp; kéo trực tiếp theo thời gian thực (60Hz). Cuộn chuột để lướt. Chuột phải = Quay lại.
+        </p>
+
+        <div class="voice-row">
+          <button id="micBtn" class="btn secondary" disabled>Bật Mic nói chuyện</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Chất lượng &amp; Độ trễ</h2>
+        <select id="qualitySelect" class="select">
+          <option value="ultra" selected>Siêu mượt — 540p 60fps (độ trễ thấp nhất)</option>
+          <option value="fast720">Mượt nét — 720p 60fps (Wi-Fi tốt)</option>
+          <option value="balanced">Tiết kiệm 4G — 720p 30fps</option>
+          <option value="sharp">Đọc chữ nhỏ — 1080p 30fps</option>
+        </select>
+
+        <div class="stats-grid">
+          <div class="stat">
+            <span class="stat-label">Tổng trễ ước tính</span>
+            <strong id="statTotal">-- ms</strong>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Mạng (RTT / 2)</span>
+            <strong id="statRtt">-- ms</strong>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Buffer + Decode</span>
+            <strong id="statDecode">-- ms</strong>
+          </div>
+          <div class="stat">
+            <span class="stat-label">FPS / Đường truyền</span>
+            <strong id="statFps">--</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Nhập chữ nhanh</h2>
+        <div class="text-send-row">
+          <input id="textInput" type="text" placeholder="Gõ tiếng Việt rồi bấm Gửi..." />
+          <button id="sendTextBtn" class="btn primary" disabled>Gửi</button>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Main Stage: Phone Screen & Navigation Controls -->
+    <main class="stage">
+      <div class="phone-frame" id="phoneFrame">
+        <video id="remoteVideo" autoplay playsinline></video>
+        <canvas id="overlayCanvas"></canvas>
+        <div class="empty-overlay" id="emptyOverlay">
+          <div class="empty-box">
+            <h3>Sẵn sàng kết nối</h3>
+            <p>Nhập mã 6 số trên máy bà rồi bấm <strong>Kết nối</strong>.</p>
+            <p class="sub">Khi bà bấm nút xanh <em>"NHỜ CHÁU HỖ TRỢ"</em>, màn hình sẽ hiện ngay tại đây.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="nav-toolbar">
+        <button class="nav-btn" data-action="back" title="Quay lại (Chuột phải)">◀ Quay lại</button>
+        <button class="nav-btn" data-action="home" title="Màn hình chính">● Trang chủ</button>
+        <button class="nav-btn" data-action="recents" title="Ứng dụng gần đây">■ Đa nhiệm</button>
+        <span class="divider"></span>
+        <button class="nav-btn" data-action="notifications" title="Kéo thanh thông báo">🔔 Thông báo</button>
+        <button class="nav-btn" data-action="quick_settings" title="Cài đặt nhanh">⚙ Cài đặt nhanh</button>
+        <button class="nav-btn" data-action="vol_up" title="Tăng âm lượng">🔊 +</button>
+        <button class="nav-btn" data-action="vol_down" title="Giảm âm lượng">🔉 -</button>
+        <button class="nav-btn" data-action="lock" title="Khóa màn hình">🔒 Khóa</button>
+      </div>
+    </main>
+  </div>
+
+  <audio id="remoteAudio" autoplay></audio>
+  <script src="app.js"></script>
+</body>
+</html>

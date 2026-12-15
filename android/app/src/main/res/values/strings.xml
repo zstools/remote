@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hỗ Trợ Bà Nội</string>
+    <string name="accessibility_service_label">Hỗ Trợ Bà Nội (Điều khiển từ xa)</string>
+    <string name="accessibility_service_description">Cho phép cháu điều khiển chạm/vuốt và hiện vòng tròn chỉ dẫn trên màn hình để hỗ trợ bà nội từ xa.</string>
+</resources>

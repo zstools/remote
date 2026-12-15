@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# Electron build artifacts
+desktop/dist/
+
+# Android / Gradle build outputs
+android/.gradle/
+android/.idea/
+android/local.properties
+android/build/
+android/app/build/
+android/*.iml
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.log
