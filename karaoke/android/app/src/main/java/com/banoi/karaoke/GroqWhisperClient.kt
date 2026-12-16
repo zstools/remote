@@ -26,8 +26,9 @@ object GroqWhisperClient {
         .build()
 
     fun getApiKey(ctx: Context): String {
-        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val saved = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_GROQ_API, "") ?: ""
+        return saved.ifBlank { BuildConfig.GROQ_API_KEY }
     }
 
     fun setApiKey(ctx: Context, key: String) {

@@ -13,6 +13,13 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "1.0.0"
+
+        val groqKey = (project.findProperty("GROQ_API_KEY") as String?) ?: ""
+        buildConfigField("String", "GROQ_API_KEY", "\"$groqKey\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {

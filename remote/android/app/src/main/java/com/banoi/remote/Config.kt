@@ -10,8 +10,9 @@ object Config {
     private const val KEY_PIN = "device_pin"
     private const val KEY_TOKEN = "room_token"
 
-    // Pre-configured Render signaling server
+    // Pre-configured Render signaling server & room token
     const val DEFAULT_SERVER_URL = "wss://remote-ydfr.onrender.com"
+    const val DEFAULT_TOKEN = "giadinh2026"
 
     fun getServerUrl(ctx: Context): String {
         val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -27,7 +28,7 @@ object Config {
 
     fun getToken(ctx: Context): String {
         val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getString(KEY_TOKEN, "") ?: ""
+        return prefs.getString(KEY_TOKEN, DEFAULT_TOKEN) ?: DEFAULT_TOKEN
     }
 
     fun setToken(ctx: Context, token: String) {
