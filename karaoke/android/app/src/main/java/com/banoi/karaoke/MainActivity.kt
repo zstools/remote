@@ -595,7 +595,7 @@ class MainActivity : AppCompatActivity() {
         val input = EditText(this).apply {
             hint = "gsk_..."
             setText(GroqWhisperClient.getApiKey(this@MainActivity))
-            singleLine = true
+            setSingleLine(true)
         }
         AlertDialog.Builder(this)
             .setTitle("Nhập Groq API Key (Miễn phí)")
